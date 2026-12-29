@@ -46,9 +46,9 @@ router.get(
       ...(q.active !== undefined && { isActive: q.active }),
       ...(q.search && {
         OR: [
-          { name: { contains: q.search, mode: "insensitive" } },
+          { name: { contains: q.search } },
           { mobile: { contains: q.search } },
-          { email: { contains: q.search, mode: "insensitive" } },
+          { email: { contains: q.search } },
         ],
       }),
     };

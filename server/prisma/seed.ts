@@ -131,7 +131,7 @@ function daysAgo(n: number): Date {
 const SEED_DEMO = process.env.SEED_DEMO_DATA !== "false";
 
 async function main() {
-  console.log(`🌱 Seeding Real Estate CRM… (${SEED_DEMO ? "with demo data" : "production mode"})`);
+  console.log(`🌱 Seeding Vrindavan Property Hub CRM… (${SEED_DEMO ? "with demo data" : "production mode"})`);
 
   // ---- Permissions ----
   for (const resource of RESOURCES) {
@@ -290,7 +290,7 @@ async function main() {
       key: "company",
       value: {
         // Per-client company name from env (white-label); editable later in Settings.
-        name: process.env.APP_NAME?.trim() || "Real Estate CRM",
+        name: process.env.APP_NAME?.trim() || "Vrindavan Property Hub",
         address: "",
         phone: "",
         email: "",
@@ -572,7 +572,7 @@ async function main() {
     await prisma.notification.create({
       data: {
         userId: uid,
-        title: "Welcome to Real Estate CRM",
+        title: "Welcome to Vrindavan Property Hub CRM",
         body: "Your workspace is ready. Check today's follow-ups.",
         type: "GENERAL",
       },

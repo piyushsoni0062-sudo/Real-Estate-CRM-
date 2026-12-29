@@ -4,6 +4,7 @@ import cors from "cors";
 import cookieParser from "cookie-parser";
 import rateLimit from "express-rate-limit";
 import path from "path";
+import fs from "fs";
 import { env } from "./config/env";
 import { errorHandler, notFoundHandler } from "./middleware/error";
 import { UPLOAD_DIR } from "./lib/uploader";
@@ -32,7 +33,20 @@ export function createApp() {
   const app = express();
 
   app.set("trust proxy", 1);
-  app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: "cross-origin" },
+      contentSecurityPolicy: {
+        directives: {
+          "img-src": ["'self'", "data:", "blob:", "https:"],
+          "font-src": ["'self'", "data:", "https://fonts.gstatic.com"],
+          "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+          "script-src": ["'self'", "'unsafe-inline'"],
+          "connect-src": ["'self'", "https:"],
+        },
+      },
+    })
+  );
   app.use(
     cors({
       origin: env.CORS_ORIGINS.split(",").map((o) => o.trim()),
@@ -81,6 +95,30 @@ export function createApp() {
   app.use("/api/uploads", uploadRoutes);
   app.use("/api/search", searchRoutes);
   app.use("/api/webhooks", webhookRoutes);
+
+  // Single-server deploy (e.g. Hostinger Node.js hosting): serve the built React
+  // app from the same origin as the API, with SPA fallback for client routes.
+  const clientDist = process.env.CLIENT_DIST
+    ? path.resolve(process.env.CLIENT_DIST)
+    : path.resolve(__dirname, "../../client/dist");
+  if (fs.existsSync(path.join(clientDist, "index.html"))) {
+    app.use(
+      express.static(clientDist, {
+        index: false,
+        setHeaders: (res, file) => {
+          if (file.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader("Cache-Control", "public, max-age=2592000, immutable");
+          } else {
+            res.setHeader("Cache-Control", "no-cache");
+          }
+        },
+      })
+    );
+    app.get(/^\/(?!api\/|uploads\/).*/, (_req, res) => {
+      res.setHeader("Cache-Control", "no-cache");
+      res.sendFile(path.join(clientDist, "index.html"));
+    });
+  }
 
   app.use(notFoundHandler);
   app.use(errorHandler);

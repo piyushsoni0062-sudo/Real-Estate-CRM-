@@ -9,16 +9,16 @@ const dir = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.resolve(dir, "..", "public");
 const svg = fs.readFileSync(path.join(publicDir, "favicon.svg"), "utf8");
 
-// A maskable variant: full-bleed blue background with the glyph in the safe zone.
+// A maskable variant: full-bleed maroon background with the glyph in the safe zone.
 const maskableSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#2563eb"/>
+  <rect width="512" height="512" fill="#8b1e3f"/>
   <g transform="translate(72,72) scale(0.72)">
     <g fill="none" stroke="#ffffff" stroke-width="26" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M170 400 V150 a26 26 0 0 1 26-26 h120 a26 26 0 0 1 26 26 V400 Z"/>
-      <path d="M170 250 H140 a26 26 0 0 0 -26 26 v98 a26 26 0 0 0 26 26 h30"/>
-      <path d="M342 210 h30 a26 26 0 0 1 26 26 v138 a26 26 0 0 1 -26 26 h-30"/>
-      <path d="M222 178 h68 M222 226 h68 M222 274 h68 M222 322 h68"/>
+      <path d="M256 92 L292 150 L292 176 L360 236 L360 404 L152 404 L152 236 L220 176 L220 150 Z"/>
+      <path d="M222 404 V320 a34 34 0 0 1 68 0 V404"/>
     </g>
+    <circle cx="256" cy="244" r="26" fill="#f4a51c"/>
+    <circle cx="256" cy="244" r="11" fill="#0f6d7a"/>
   </g>
 </svg>`;
 

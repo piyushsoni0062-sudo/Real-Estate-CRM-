@@ -1,0 +1,14 @@
+{
+  "name": "vrindavan-property-hub-crm",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Vrindavan Property Hub CRM — single-server build (Express API + React app) for Hostinger Node.js hosting",
+  "main": "server/dist/index.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "cd client && npm ci --include=dev && npm run build && cd ../server && npm ci --include=dev && npx prisma generate && npm run build",
+    "start": "node server/dist/index.js"
+  }
+}

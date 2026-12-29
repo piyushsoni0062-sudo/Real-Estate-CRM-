@@ -14,5 +14,5 @@ echo "==> Cleaning up old images…"
 docker image prune -f >/dev/null 2>&1 || true
 
 echo ""
-echo "✅ Deployed. Live at https://crm.bunnycreations.in"
+echo "✅ Deployed. Live."
 docker compose -f docker-compose.prod.yml ps

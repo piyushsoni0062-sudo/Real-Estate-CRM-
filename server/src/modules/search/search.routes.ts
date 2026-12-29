@@ -15,7 +15,7 @@ router.get(
   asyncHandler(async (req, res) => {
     const q = (req.query as { q: string }).q;
     const user = req.user!;
-    const contains = { contains: q, mode: "insensitive" as const };
+    const contains = { contains: q };
 
     const [leads, customers, properties, users] = await Promise.all([
       hasPermission(user, "leads", "view")

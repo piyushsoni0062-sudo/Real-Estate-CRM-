@@ -69,16 +69,16 @@ function listWhere(q: z.infer<typeof listQuery>): Prisma.LeadWhereInput {
     ...(q.stageId && { stageId: q.stageId }),
     ...(q.assignedToId && { assignedToId: q.assignedToId }),
     ...(q.projectId && { projectId: q.projectId }),
-    ...(q.city && { city: { contains: q.city, mode: "insensitive" } }),
+    ...(q.city && { city: { contains: q.city } }),
     ...(q.from || q.to
       ? { createdAt: { ...(q.from && { gte: q.from }), ...(q.to && { lte: q.to }) } }
       : {}),
     ...(q.search && {
       OR: [
-        { name: { contains: q.search, mode: "insensitive" as const } },
+        { name: { contains: q.search } },
         { mobile: { contains: q.search } },
-        { email: { contains: q.search, mode: "insensitive" as const } },
-        { city: { contains: q.search, mode: "insensitive" as const } },
+        { email: { contains: q.search } },
+        { city: { contains: q.search } },
       ],
     }),
   };

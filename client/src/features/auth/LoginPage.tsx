@@ -4,7 +4,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { motion } from "framer-motion";
-import { Building2, Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { errorMessage } from "@/lib/api";
 import { APP_NAME } from "@/lib/branding";
@@ -17,6 +17,13 @@ const schema = z.object({
 });
 type FormValues = z.infer<typeof schema>;
 
+const DEMO_USERS = [
+  { role: "Super Admin", mobile: "9000000001" },
+  { role: "Sales Manager", mobile: "9000000003" },
+  { role: "Sales Executive", mobile: "9000000004" },
+  { role: "Telecaller", mobile: "9000000006" },
+];
+
 export default function LoginPage() {
   const { login, user } = useAuth();
   const navigate = useNavigate();
@@ -27,6 +34,7 @@ export default function LoginPage() {
   const {
     register,
     handleSubmit,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -56,12 +64,10 @@ export default function LoginPage() {
         className="w-full max-w-md"
       >
         <div className="mb-8 flex flex-col items-center text-center">
-          <span className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-card">
-            <Building2 className="h-7 w-7" />
-          </span>
+          <img src="/favicon.svg" alt="" className="mb-3 h-16 w-16 rounded-2xl shadow-card" />
           <h1 className="text-2xl font-bold tracking-tight">{APP_NAME}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Sign in to manage leads, properties and sales
+            Braj real estate CRM — leads, site visits, bookings and sales
           </p>
         </div>
 
@@ -133,10 +139,28 @@ export default function LoginPage() {
           </form>
         </div>
 
-        <p className="mt-6 text-center text-xs text-muted-foreground">
-          Demo login: <span className="font-semibold">9000000001</span> /{" "}
-          <span className="font-semibold">Password@123</span>
-        </p>
+        <div className="mt-6 rounded-2xl border bg-card p-4 text-sm shadow-soft">
+          <p className="font-semibold">Demo access</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Tap a role to fill the login. Password for all: <span className="font-semibold">Password@123</span>
+          </p>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            {DEMO_USERS.map((d) => (
+              <button
+                key={d.mobile}
+                type="button"
+                onClick={() => {
+                  setValue("mobile", d.mobile, { shouldValidate: true });
+                  setValue("password", "Password@123", { shouldValidate: true });
+                }}
+                className="min-h-11 cursor-pointer rounded-xl border px-3 py-2 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span className="block text-xs font-semibold">{d.role}</span>
+                <span className="block text-xs text-muted-foreground">{d.mobile}</span>
+              </button>
+            ))}
+          </div>
+        </div>
       </motion.div>
     </div>
   );

@@ -3,7 +3,7 @@ import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 import path from "path";
 
-const APP_NAME = (process.env.VITE_APP_NAME || "").trim() || "Real Estate CRM";
+const APP_NAME = (process.env.VITE_APP_NAME || "").trim() || "Vrindavan Property Hub";
 
 export default defineConfig({
   plugins: [
@@ -13,10 +13,10 @@ export default defineConfig({
       includeAssets: ["favicon.svg", "apple-touch-icon.png"],
       manifest: {
         name: APP_NAME,
-        short_name: APP_NAME.length <= 12 ? APP_NAME : APP_NAME.slice(0, 12),
-        description: "Real Estate CRM — leads, properties, pipeline, site visits, reports",
-        theme_color: "#2563eb",
-        background_color: "#0b1020",
+        short_name: APP_NAME.length <= 12 ? APP_NAME : "VP Hub CRM",
+        description: "Vrindavan Property Hub CRM — leads, properties, pipeline, site visits, reports",
+        theme_color: "#8b1e3f",
+        background_color: "#1a0d11",
         display: "standalone",
         orientation: "portrait",
         start_url: "/",

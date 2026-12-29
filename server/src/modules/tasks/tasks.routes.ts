@@ -69,7 +69,7 @@ router.get(
         dueAt: { lt: new Date() },
         status: { in: ["TODO", "IN_PROGRESS"] },
       }),
-      ...(q.search && { title: { contains: q.search, mode: "insensitive" } }),
+      ...(q.search && { title: { contains: q.search } }),
     };
     const [items, total] = await Promise.all([
       prisma.task.findMany({

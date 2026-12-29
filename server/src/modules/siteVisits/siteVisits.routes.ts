@@ -55,7 +55,7 @@ router.get(
       ...(q.search && {
         lead: {
           OR: [
-            { name: { contains: q.search, mode: "insensitive" as const } },
+            { name: { contains: q.search } },
             { mobile: { contains: q.search } },
           ],
         },

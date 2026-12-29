@@ -1,3 +1,4 @@
+import { APP_NAME } from "@/lib/branding";
 import { useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -160,7 +161,7 @@ export default function LeadDetailPage() {
     if (type === "CALL") {
       window.open(`tel:+91${lead.mobile}`, "_self");
     } else if (type === "WHATSAPP") {
-      const text = `Namaste ${lead.name} ji! ${user?.name ?? "Hum"} from Vrindavan Spaces — aapki property enquiry ke regarding baat karni thi.`;
+      const text = `Namaste ${lead.name} ji! ${user?.name ?? "Hum"} from ${APP_NAME} — aapki property enquiry ke regarding baat karni thi.`;
       window.open(
         `https://wa.me/91${lead.mobile}?text=${encodeURIComponent(text)}`,
         "_blank",
@@ -172,7 +173,7 @@ export default function LeadDetailPage() {
         return;
       }
       window.open(
-        `mailto:${lead.email}?subject=${encodeURIComponent("Regarding your property enquiry — Vrindavan Spaces")}`,
+        `mailto:${lead.email}?subject=${encodeURIComponent(`Regarding your property enquiry — ${APP_NAME}`)}`,
         "_self"
       );
     }

@@ -58,10 +58,10 @@ router.get(
         : {}),
       ...(q.search && {
         OR: [
-          { title: { contains: q.search, mode: "insensitive" as const } },
-          { code: { contains: q.search, mode: "insensitive" as const } },
-          { city: { contains: q.search, mode: "insensitive" as const } },
-          { location: { contains: q.search, mode: "insensitive" as const } },
+          { title: { contains: q.search } },
+          { code: { contains: q.search } },
+          { city: { contains: q.search } },
+          { location: { contains: q.search } },
         ],
       }),
     };

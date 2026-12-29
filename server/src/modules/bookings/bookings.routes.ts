@@ -37,10 +37,10 @@ async function syncLeadForBooking(
   phase: "BOOKED" | "COMPLETED"
 ) {
   const [status, stage] = await Promise.all([
-    tx.leadStatusOption.findFirst({ where: { name: { equals: "Booked", mode: "insensitive" } } }),
+    tx.leadStatusOption.findFirst({ where: { name: { equals: "Booked" } } }),
     phase === "BOOKED"
       ? tx.pipelineStage
-          .findFirst({ where: { name: { equals: "Booking", mode: "insensitive" } } })
+          .findFirst({ where: { name: { equals: "Booking" } } })
           .then(async (s) => s ?? tx.pipelineStage.findFirst({ where: { isWon: true } }))
       : tx.pipelineStage
           .findFirst({ where: { isWon: true } })
@@ -82,10 +82,10 @@ router.get(
         : {}),
       ...(q.search && {
         OR: [
-          { lead: { name: { contains: q.search, mode: "insensitive" as const } } },
+          { lead: { name: { contains: q.search } } },
           { lead: { mobile: { contains: q.search } } },
-          { property: { title: { contains: q.search, mode: "insensitive" as const } } },
-          { property: { code: { contains: q.search, mode: "insensitive" as const } } },
+          { property: { title: { contains: q.search } } },
+          { property: { code: { contains: q.search } } },
         ],
       }),
     };

@@ -43,7 +43,7 @@ const SOURCE_COLORS = ["#2563EB", "#7C3AED", "#DB2777", "#059669", "#D97706", "#
 async function ensureLeadSource(name: string) {
   const clean = name.trim().slice(0, 60) || "Website";
   const existing = await prisma.leadSourceOption.findFirst({
-    where: { name: { equals: clean, mode: "insensitive" } },
+    where: { name: { equals: clean } },
   });
   if (existing) return existing;
   const count = await prisma.leadSourceOption.count();

@@ -45,10 +45,10 @@ router.get(
       deletedAt: null,
       ...(q.search && {
         OR: [
-          { name: { contains: q.search, mode: "insensitive" } },
+          { name: { contains: q.search } },
           { mobile: { contains: q.search } },
-          { email: { contains: q.search, mode: "insensitive" } },
-          { city: { contains: q.search, mode: "insensitive" } },
+          { email: { contains: q.search } },
+          { city: { contains: q.search } },
         ],
       }),
     };

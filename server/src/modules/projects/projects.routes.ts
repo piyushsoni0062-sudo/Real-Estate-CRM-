@@ -35,9 +35,9 @@ router.get(
       ...(q.status && { status: q.status }),
       ...(q.search && {
         OR: [
-          { name: { contains: q.search, mode: "insensitive" } },
-          { city: { contains: q.search, mode: "insensitive" } },
-          { location: { contains: q.search, mode: "insensitive" } },
+          { name: { contains: q.search } },
+          { city: { contains: q.search } },
+          { location: { contains: q.search } },
         ],
       }),
     };

@@ -110,7 +110,10 @@ export default function AppLayout() {
 
   // Keep the browser tab / window title in sync with the company name.
   useEffect(() => {
-    document.title = branding?.companyName ? `${branding.companyName} — ${APP_NAME}` : APP_NAME;
+    document.title =
+      branding?.companyName && branding.companyName !== APP_NAME
+        ? `${branding.companyName} — ${APP_NAME}`
+        : `${APP_NAME} CRM`;
   }, [branding?.companyName]);
 
   const nav = useMemo(() => NAV.filter((n) => !n.perm || can(n.perm[0], n.perm[1])), [can]);
@@ -140,14 +143,14 @@ export default function AppLayout() {
         aria-label="Main navigation"
       >
         <div className="flex h-16 items-center gap-2.5 border-b px-5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-            <Building2 className="h-5 w-5" />
-          </span>
+          <img src="/favicon.svg" alt="" className="h-9 w-9 shrink-0 rounded-xl" />
           <div className="min-w-0">
             <p className="truncate text-sm font-bold leading-tight">{APP_NAME}</p>
-            {branding?.companyName && (
-              <p className="truncate text-xs text-muted-foreground">{branding.companyName}</p>
-            )}
+            <p className="truncate text-xs text-muted-foreground">
+              {branding?.companyName && branding.companyName !== APP_NAME
+                ? branding.companyName
+                : "Real Estate CRM"}
+            </p>
           </div>
           <button
             className="ml-auto cursor-pointer rounded-lg p-1.5 text-muted-foreground hover:bg-muted lg:hidden"

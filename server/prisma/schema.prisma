@@ -1,9 +1,10 @@
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-1.1.x", "rhel-openssl-3.0.x", "debian-openssl-3.0.x"]
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "mysql"
   url      = env("DATABASE_URL")
 }
 
@@ -14,7 +15,7 @@ datasource db {
 model Role {
   id          String           @id @default(cuid())
   name        String           @unique
-  description String?
+  description String?          @db.Text
   isSystem    Boolean          @default(false)
   users       User[]
   permissions RolePermission[]
@@ -41,45 +42,45 @@ model RolePermission {
 }
 
 model User {
-  id                  String    @id @default(cuid())
+  id                  String      @id @default(cuid())
   name                String
-  mobile              String    @unique
-  email               String?   @unique
+  mobile              String      @unique
+  email               String?     @unique
   passwordHash        String
   roleId              String
-  role                Role      @relation(fields: [roleId], references: [id])
+  role                Role        @relation(fields: [roleId], references: [id])
   departmentId        String?
   department          Department? @relation(fields: [departmentId], references: [id])
   designation         String?
-  avatarUrl           String?
-  salesTarget         Decimal?  @db.Decimal(14, 2)
-  isActive            Boolean   @default(true)
+  avatarUrl           String?     @db.Text
+  salesTarget         Decimal?    @db.Decimal(14, 2)
+  isActive            Boolean     @default(true)
   lastLoginAt         DateTime?
   resetToken          String?
   resetTokenExpiresAt DateTime?
   deletedAt           DateTime?
-  createdAt           DateTime  @default(now())
-  updatedAt           DateTime  @updatedAt
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
 
-  refreshTokens   RefreshToken[]
-  leadsAssigned   Lead[]         @relation("LeadAssignee")
-  leadsCreated    Lead[]         @relation("LeadCreator")
-  activities      LeadActivity[]
-  leadNotes       LeadNote[]
-  followUps       FollowUp[]     @relation("FollowUpAssignee")
-  siteVisits      SiteVisit[]
-  tasksAssigned   Task[]         @relation("TaskAssignee")
-  tasksCreated    Task[]         @relation("TaskCreator")
-  taskComments    TaskComment[]
-  attendance      Attendance[]
-  leaves          Leave[]        @relation("LeaveUser")
-  leavesApproved  Leave[]        @relation("LeaveApprover")
-  notifications   Notification[]
-  auditLogs       AuditLog[]
-  uploads         FileUpload[]
-  teams           TeamMember[]
-  teamsManaged    Team[]         @relation("TeamManager")
-  bookings        Booking[]
+  refreshTokens  RefreshToken[]
+  leadsAssigned  Lead[]         @relation("LeadAssignee")
+  leadsCreated   Lead[]         @relation("LeadCreator")
+  activities     LeadActivity[]
+  leadNotes      LeadNote[]
+  followUps      FollowUp[]     @relation("FollowUpAssignee")
+  siteVisits     SiteVisit[]
+  tasksAssigned  Task[]         @relation("TaskAssignee")
+  tasksCreated   Task[]         @relation("TaskCreator")
+  taskComments   TaskComment[]
+  attendance     Attendance[]
+  leaves         Leave[]        @relation("LeaveUser")
+  leavesApproved Leave[]        @relation("LeaveApprover")
+  notifications  Notification[]
+  auditLogs      AuditLog[]
+  uploads        FileUpload[]
+  teams          TeamMember[]
+  teamsManaged   Team[]         @relation("TeamManager")
+  bookings       Booking[]
 
   @@index([roleId])
   @@index([deletedAt])
@@ -90,7 +91,7 @@ model RefreshToken {
   tokenHash String    @unique
   userId    String
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  userAgent String?
+  userAgent String?   @db.Text
   ip        String?
   expiresAt DateTime
   revokedAt DateTime?
@@ -150,46 +151,46 @@ model LeadStatusOption {
 }
 
 model PipelineStage {
-  id    String @id @default(cuid())
-  name  String @unique
-  color String @default("#3B82F6")
-  order Int    @default(0)
+  id     String  @id @default(cuid())
+  name   String  @unique
+  color  String  @default("#3B82F6")
+  order  Int     @default(0)
   isWon  Boolean @default(false)
   isLost Boolean @default(false)
-  leads Lead[]
+  leads  Lead[]
 }
 
 model Lead {
-  id           String            @id @default(cuid())
+  id           String           @id @default(cuid())
   name         String
   mobile       String
   email        String?
   altMobile    String?
   city         String?
-  address      String?
-  budget       Decimal?          @db.Decimal(14, 2)
+  address      String?          @db.Text
+  budget       Decimal?         @db.Decimal(14, 2)
   propertySize String?
-  requirement  String?
+  requirement  String?          @db.Text
   propertyType PropertyType?
   statusId     String
-  status       LeadStatusOption  @relation(fields: [statusId], references: [id])
+  status       LeadStatusOption @relation(fields: [statusId], references: [id])
   sourceId     String
-  source       LeadSourceOption  @relation(fields: [sourceId], references: [id])
+  source       LeadSourceOption @relation(fields: [sourceId], references: [id])
   stageId      String?
-  stage        PipelineStage?    @relation(fields: [stageId], references: [id])
+  stage        PipelineStage?   @relation(fields: [stageId], references: [id])
   assignedToId String?
-  assignedTo   User?             @relation("LeadAssignee", fields: [assignedToId], references: [id])
+  assignedTo   User?            @relation("LeadAssignee", fields: [assignedToId], references: [id])
   projectId    String?
-  project      Project?          @relation(fields: [projectId], references: [id])
-  score        Int               @default(0)
-  lostReason   String?
+  project      Project?         @relation(fields: [projectId], references: [id])
+  score        Int              @default(0)
+  lostReason   String?          @db.Text
   customFields Json?
   deletedAt    DateTime?
   createdById  String?
-  createdBy    User?             @relation("LeadCreator", fields: [createdById], references: [id])
+  createdBy    User?            @relation("LeadCreator", fields: [createdById], references: [id])
   updatedById  String?
-  createdAt    DateTime          @default(now())
-  updatedAt    DateTime          @updatedAt
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
 
   activities LeadActivity[]
   notes      LeadNote[]
@@ -217,7 +218,7 @@ model LeadActivity {
   user        User?    @relation(fields: [userId], references: [id])
   type        String // CREATED | STATUS_CHANGE | STAGE_CHANGE | ASSIGNED | NOTE | CALL | WHATSAPP | EMAIL | SITE_VISIT | DOCUMENT | FOLLOWUP | BOOKING | IMPORT | MERGE
   title       String
-  description String?
+  description String?  @db.Text
   meta        Json?
   createdAt   DateTime @default(now())
 
@@ -230,7 +231,7 @@ model LeadNote {
   lead      Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
   userId    String
   user      User     @relation(fields: [userId], references: [id])
-  body      String
+  body      String   @db.Text
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -257,7 +258,7 @@ model FollowUp {
   assignedTo   User           @relation("FollowUpAssignee", fields: [assignedToId], references: [id])
   dueAt        DateTime
   repeat       RepeatInterval @default(NONE)
-  notes        String?
+  notes        String?        @db.Text
   status       FollowUpStatus @default(PENDING)
   completedAt  DateTime?
   createdById  String?
@@ -286,23 +287,23 @@ enum FollowUpStatus {
 // ============================================================
 
 model Customer {
-  id        String    @id @default(cuid())
-  leadId    String?   @unique
-  lead      Lead?     @relation(fields: [leadId], references: [id])
-  name      String
-  mobile    String
-  email     String?
-  address   String?
-  city      String?
+  id           String     @id @default(cuid())
+  leadId       String?    @unique
+  lead         Lead?      @relation(fields: [leadId], references: [id])
+  name         String
+  mobile       String
+  email        String?
+  address      String?    @db.Text
+  city         String?
   // Referral tracking — which existing customer brought this one in.
   referredById String?
   referredBy   Customer?  @relation("CustomerReferral", fields: [referredById], references: [id])
   referrals    Customer[] @relation("CustomerReferral")
-  deletedAt DateTime?
-  createdById String?
-  updatedById String?
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  deletedAt    DateTime?
+  createdById  String?
+  updatedById  String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
 
   bookings Booking[]
   files    FileUpload[]
@@ -342,9 +343,9 @@ model Project {
   name        String        @unique
   location    String?
   city        String?
-  description String?
+  description String?       @db.Text
   status      ProjectStatus @default(ACTIVE)
-  amenities   String[]      @default([])
+  amenities   Json
   nearby      Json?
   priceMin    Decimal?      @db.Decimal(14, 2)
   priceMax    Decimal?      @db.Decimal(14, 2)
@@ -375,9 +376,9 @@ model Property {
   price       Decimal        @db.Decimal(14, 2)
   location    String?
   city        String?
-  address     String?
-  description String?
-  amenities   String[]       @default([])
+  address     String?        @db.Text
+  description String?        @db.Text
+  amenities   Json
   deletedAt   DateTime?
   createdById String?
   updatedById String?
@@ -432,8 +433,8 @@ model SiteVisit {
   checkInAt    DateTime?
   checkInLat   Float?
   checkInLng   Float?
-  feedback     String?
-  remarks      String?
+  feedback     String?         @db.Text
+  remarks      String?         @db.Text
   createdById  String?
   createdAt    DateTime        @default(now())
   updatedAt    DateTime        @updatedAt
@@ -460,10 +461,10 @@ model Booking {
   property    Property      @relation(fields: [propertyId], references: [id])
   amount      Decimal       @db.Decimal(14, 2)
   tokenAmount Decimal?      @db.Decimal(14, 2)
-  paymentPlan String?
+  paymentPlan String?       @db.Text
   status      BookingStatus @default(PENDING)
   bookingDate DateTime      @default(now())
-  notes       String?
+  notes       String?       @db.Text
   createdById String?
   createdBy   User?         @relation(fields: [createdById], references: [id])
   createdAt   DateTime      @default(now())
@@ -482,8 +483,8 @@ model Payment {
   booking     Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
   amount      Decimal  @db.Decimal(14, 2)
   method      String   @default("CASH") // CASH | UPI | BANK_TRANSFER | CHEQUE | OTHER
-  reference   String?
-  notes       String?
+  reference   String?  @db.Text
+  notes       String?  @db.Text
   paidAt      DateTime @default(now())
   createdById String?
   createdAt   DateTime @default(now())
@@ -513,7 +514,7 @@ enum TaskStatus {
 model Task {
   id           String         @id @default(cuid())
   title        String
-  description  String?
+  description  String?        @db.Text
   leadId       String?
   lead         Lead?          @relation(fields: [leadId], references: [id])
   assignedToId String?
@@ -544,7 +545,7 @@ model TaskComment {
   task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
   userId    String
   user      User     @relation(fields: [userId], references: [id])
-  body      String
+  body      String   @db.Text
   createdAt DateTime @default(now())
 
   @@index([taskId])
@@ -575,7 +576,7 @@ model Attendance {
   checkOutLng Float?
   status      AttendanceStatus @default(PRESENT)
   workMinutes Int?
-  notes       String?
+  notes       String?          @db.Text
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
 
@@ -596,7 +597,7 @@ model Leave {
   fromDate     DateTime    @db.Date
   toDate       DateTime    @db.Date
   type         String      @default("CASUAL")
-  reason       String?
+  reason       String?     @db.Text
   status       LeaveStatus @default(PENDING)
   approvedById String?
   approvedBy   User?       @relation("LeaveApprover", fields: [approvedById], references: [id])
@@ -611,15 +612,15 @@ model Leave {
 // ============================================================
 
 model FileUpload {
-  id           String   @id @default(cuid())
-  url          String
+  id           String    @id @default(cuid())
+  url          String    @db.Text
   publicId     String?
   filename     String
   mimeType     String
   size         Int
-  provider     String   @default("local") // local | cloudinary
+  provider     String    @default("local") // local | cloudinary
   uploadedById String?
-  uploadedBy   User?    @relation(fields: [uploadedById], references: [id])
+  uploadedBy   User?     @relation(fields: [uploadedById], references: [id])
   propertyId   String?
   property     Property? @relation(fields: [propertyId], references: [id])
   projectId    String?
@@ -628,7 +629,7 @@ model FileUpload {
   customer     Customer? @relation(fields: [customerId], references: [id])
   taskId       String?
   task         Task?     @relation(fields: [taskId], references: [id])
-  createdAt    DateTime @default(now())
+  createdAt    DateTime  @default(now())
 
   leadDocuments LeadDocument[]
 
@@ -641,9 +642,9 @@ model Notification {
   userId    String
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   title     String
-  body      String?
+  body      String?   @db.Text
   type      String    @default("GENERAL") // GENERAL | LEAD_ASSIGNED | FOLLOWUP_DUE | TASK | SITE_VISIT | BOOKING
-  link      String?
+  link      String?   @db.Text
   readAt    DateTime?
   createdAt DateTime  @default(now())
 
@@ -663,7 +664,7 @@ model Template {
   name      String
   type      String // EMAIL | WHATSAPP
   subject   String?
-  body      String
+  body      String   @db.Text
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
