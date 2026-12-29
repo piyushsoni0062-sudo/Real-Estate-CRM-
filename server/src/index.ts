@@ -1,8 +1,12 @@
 import { env } from "./config/env";
 import { createApp } from "./app";
 import { prisma } from "./lib/prisma";
-import { execSync } from "child_process";
+import { execFile } from "child_process";
+import { promisify } from "util";
+
 import path from "path";
+
+const execFileAsync = promisify(execFile);
 
 /**
  * Optional first-boot setup for hosts without a shell step (Hostinger Node.js
@@ -13,11 +17,14 @@ async function prepareDatabase() {
   if (process.env.AUTO_MIGRATE !== "true") return;
   const cwd = path.resolve(__dirname, "..");
   // Run the CLIs through this Node binary: hosted runtimes may not have npx on PATH.
-  const run = (label: string, args: string[]) => {
-    const cmd = [process.execPath, ...args].map((a) => JSON.stringify(a)).join(" ");
+  const run = async (label: string, args: string[]) => {
     try {
-      const out = execSync(cmd, { cwd, env: process.env, stdio: "pipe", encoding: "utf8" });
-      console.log(`${label}:\n${out}`);
+      const { stdout } = await execFileAsync(process.execPath, args, {
+        cwd,
+        env: process.env,
+        maxBuffer: 10 * 1024 * 1024,
+      });
+      console.log(`${label}:\n${stdout}`);
     } catch (err) {
       const e = err as { stdout?: string; stderr?: string; message?: string };
       throw new Error(`${label} failed: ${e.stderr || e.stdout || e.message}`);
@@ -25,7 +32,7 @@ async function prepareDatabase() {
   };
   try {
     console.log("⏳ Applying database migrations…");
-    run("prisma migrate deploy", [
+    await run("prisma migrate deploy", [
       path.join(cwd, "node_modules/prisma/build/index.js"),
       "migrate",
       "deploy",
@@ -33,25 +40,23 @@ async function prepareDatabase() {
     const roles = await prisma.role.count();
     if (roles === 0) {
       console.log("🌱 Empty database — running seed…");
-      run("seed", [path.join(cwd, "node_modules/tsx/dist/cli.mjs"), "prisma/seed.ts"]);
+      await run("seed", [path.join(cwd, "node_modules/tsx/dist/cli.mjs"), "prisma/seed.ts"]);
     }
   } catch (err) {
     console.error("❌ Database setup failed:", err instanceof Error ? err.message : err);
   }
 }
 
-let server: ReturnType<ReturnType<typeof createApp>["listen"]>;
-
-void prepareDatabase().then(() => {
-  const app = createApp();
-  server = app.listen(env.PORT, () => {
-    console.log(`✅ Vrindavan Property Hub CRM listening on http://localhost:${env.PORT}`);
-  });
+// Listen first (hosts such as Hostinger require listen() within a few seconds),
+// then apply migrations / first-boot seed in the background.
+const app = createApp();
+const server = app.listen(env.PORT, () => {
+  console.log(`✅ Vrindavan Property Hub CRM listening on http://localhost:${env.PORT}`);
+  void prepareDatabase();
 });
 
 async function shutdown(signal: string) {
   console.log(`${signal} received — shutting down gracefully`);
-  if (!server) process.exit(0);
   server.close(async () => {
     await prisma.$disconnect();
     process.exit(0);
