@@ -41,29 +41,59 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// ---- Transient upstream errors (shared-hosting worker spin-up) ----
+// A 502/503 from the web server means the request never reached the app, so it
+// is safe to retry for any method. A network error is retried for reads only.
+const MAX_TRANSIENT_RETRIES = 3;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function isTransient(error: AxiosError): boolean {
+  const status = error.response?.status;
+  if (status === 502 || status === 503) return true;
+  const method = (error.config?.method ?? "get").toLowerCase();
+  return !error.response && error.code !== "ECONNABORTED" && (method === "get" || method === "head");
+}
+
 // ---- Silent refresh on 401, queueing concurrent requests ----
 let refreshing: Promise<string | null> | null = null;
 
 async function refreshAccessToken(): Promise<string | null> {
-  try {
-    const res = await axios.post<ApiResponse<{ accessToken: string }>>(
-      `${API_BASE}/auth/refresh`,
-      {},
-      { withCredentials: true }
-    );
-    accessToken = res.data.data.accessToken;
-    return accessToken;
-  } catch {
-    accessToken = null;
-    return null;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const res = await axios.post<ApiResponse<{ accessToken: string }>>(
+        `${API_BASE}/auth/refresh`,
+        {},
+        { withCredentials: true }
+      );
+      accessToken = res.data.data.accessToken;
+      return accessToken;
+    } catch (err) {
+      if (axios.isAxiosError(err) && isTransient(err) && attempt < MAX_TRANSIENT_RETRIES) {
+        await sleep(400 * (attempt + 1) + Math.random() * 300);
+        continue;
+      }
+      accessToken = null;
+      return null;
+    }
   }
 }
 
 api.interceptors.response.use(
   (res) => res,
   async (error: AxiosError) => {
-    const original = error.config as (InternalAxiosRequestConfig & { _retried?: boolean }) | undefined;
+    const original = error.config as
+      | (InternalAxiosRequestConfig & { _retried?: boolean; _transientRetries?: number })
+      | undefined;
     const url = original?.url ?? "";
+
+    if (original && isTransient(error)) {
+      const n = original._transientRetries ?? 0;
+      if (n < MAX_TRANSIENT_RETRIES) {
+        original._transientRetries = n + 1;
+        await sleep(400 * (n + 1) + Math.random() * 300);
+        return api(original);
+      }
+    }
     const isAuthCall = url.includes("/auth/login") || url.includes("/auth/refresh");
 
     if (error.response?.status === 401 && original && !original._retried && !isAuthCall) {
