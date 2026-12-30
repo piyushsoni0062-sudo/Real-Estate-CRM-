@@ -5,6 +5,7 @@ import { execFile } from "child_process";
 import { promisify } from "util";
 
 import path from "path";
+import fs from "fs";
 
 const execFileAsync = promisify(execFile);
 
@@ -47,11 +48,36 @@ async function prepareDatabase() {
   }
 }
 
+/**
+ * STATIC_MIRROR_DIR (e.g. the site's public_html on Hostinger/LiteSpeed): copy the
+ * built React assets there so the web server serves them directly and only API
+ * calls reach Node. index.html stays with Node so a new deploy is picked up at once.
+ */
+function mirrorStaticAssets() {
+  const target = process.env.STATIC_MIRROR_DIR;
+  if (!target) return;
+  const source = process.env.CLIENT_DIST
+    ? path.resolve(process.env.CLIENT_DIST)
+    : path.resolve(__dirname, "../../client/dist");
+  try {
+    if (!fs.existsSync(path.join(source, "index.html")) || !fs.existsSync(target)) return;
+    fs.cpSync(source, target, {
+      recursive: true,
+      force: true,
+      filter: (src) => path.relative(source, src) !== "index.html",
+    });
+    console.log(`📦 Static assets mirrored to ${target}`);
+  } catch (err) {
+    console.error("⚠️  Static asset mirror failed:", err instanceof Error ? err.message : err);
+  }
+}
+
 // Listen first (hosts such as Hostinger require listen() within a few seconds),
 // then apply migrations / first-boot seed in the background.
 const app = createApp();
 const server = app.listen(env.PORT, () => {
   console.log(`✅ Vrindavan Property Hub CRM listening on http://localhost:${env.PORT}`);
+  setImmediate(mirrorStaticAssets);
   void prepareDatabase();
 });
 
