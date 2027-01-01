@@ -89,3 +89,21 @@
     }
   }
 }
+
+/* App feel on phones: no zoom on double-tap or input focus */
+@layer base {
+  html {
+    touch-action: manipulation; /* disables double-tap zoom, keeps scroll */
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* iOS zooms into any field under 16px when it gets focus */
+  @media (max-width: 767px) {
+    input,
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
+  }
+}

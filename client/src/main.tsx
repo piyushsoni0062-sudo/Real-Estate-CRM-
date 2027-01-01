@@ -21,6 +21,11 @@ const queryClient = new QueryClient({
   },
 });
 
+// iOS Safari ignores user-scalable=no for pinch; block its pinch gesture directly
+for (const ev of ["gesturestart", "gesturechange", "gestureend"]) {
+  document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
