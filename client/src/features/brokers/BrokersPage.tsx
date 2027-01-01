@@ -91,7 +91,7 @@ type BrokerDetail = Broker & {
 };
 type ListData = {
   items: Broker[];
-  total: number;
+  meta: { total: number; totalPages: number };
   counts: Record<string, number>;
   dueToday: number;
   overdue: number;
@@ -166,7 +166,7 @@ export default function BrokersPage() {
     () => Object.values(data?.counts ?? {}).reduce((a, b) => a + b, 0),
     [data?.counts]
   );
-  const pages = Math.max(1, Math.ceil((data?.total ?? 0) / 30));
+  const pages = data?.meta.totalPages ?? 1;
   const open = (id: string | null) => {
     const p = new URLSearchParams(params);
     if (id) p.set("open", id);
