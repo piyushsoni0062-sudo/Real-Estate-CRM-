@@ -1,3 +1,4 @@
+import { useAuth } from "@/lib/auth";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
@@ -77,6 +78,8 @@ function today(): string {
 
 export default function ReportsPage() {
   const toast = useToast();
+  // Revenue and targets are admin-only.
+  const money = useAuth().can("payments", "manage");
   const [from, setFrom] = useState(monthStart());
   const [to, setTo] = useState(today());
 
@@ -104,7 +107,7 @@ export default function ReportsPage() {
           To: to,
           Leads: data.overview.leadsCreated,
           Bookings: data.overview.bookings,
-          Revenue: data.overview.revenue,
+          ...(money && { Revenue: data.overview.revenue }),
           SiteVisits: data.overview.siteVisits,
           "Conversion %": data.overview.conversionRate,
         },
@@ -115,9 +118,11 @@ export default function ReportsPage() {
         Leads: e.leads,
         "Site Visits": e.visits,
         Bookings: e.bookings,
-        Revenue: e.revenue,
-        Target: e.target,
-        "Target %": e.target > 0 ? Math.round((e.revenue / e.target) * 100) : "",
+        ...(money && {
+          Revenue: e.revenue,
+          Target: e.target,
+          "Target %": e.target > 0 ? Math.round((e.revenue / e.target) * 100) : "",
+        }),
       }));
       const srcRows = data.leadSource.map((s) => ({ Source: s.name, Leads: s.value }));
       const statusRows = data.leadStatus.map((s) => ({ Status: s.name, Leads: s.value }));
@@ -275,7 +280,7 @@ export default function ReportsPage() {
           { label: "Bookings", value: data?.overview.bookings },
           { label: "Revenue", value: data ? formatINR(data.overview.revenue) : undefined },
           { label: "Conversion", value: data ? `${data.overview.conversionRate}%` : undefined },
-        ].map((c) => (
+        ].filter((c) => money || c.label !== "Revenue").map((c) => (
           <Card key={c.label} className="p-4">
             {isLoading ? (
               <Skeleton className="h-12 w-full" />
@@ -426,8 +431,8 @@ export default function ReportsPage() {
                     <th className="py-2 pr-4 font-semibold">Leads</th>
                     <th className="py-2 pr-4 font-semibold">Visits</th>
                     <th className="py-2 pr-4 font-semibold">Bookings</th>
-                    <th className="py-2 pr-4 font-semibold">Revenue</th>
-                    <th className="py-2 font-semibold">Target</th>
+                    {money && <th className="py-2 pr-4 font-semibold">Revenue</th>}
+                    {money && <th className="py-2 font-semibold">Target</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -442,8 +447,8 @@ export default function ReportsPage() {
                         <td className="py-2.5 pr-4">{e.leads}</td>
                         <td className="py-2.5 pr-4">{e.visits}</td>
                         <td className="py-2.5 pr-4">{e.bookings}</td>
-                        <td className="py-2.5 pr-4 font-semibold">{formatINR(e.revenue)}</td>
-                        <td className="py-2.5">
+                        {money && <td className="py-2.5 pr-4 font-semibold">{formatINR(e.revenue)}</td>}
+                        {money && <td className="py-2.5">
                           {pct !== null ? (
                             <Badge color={pct >= 100 ? "#10B981" : pct >= 50 ? "#F59E0B" : "#EF4444"}>
                               {pct}% of {formatINR(e.target)}
@@ -451,7 +456,7 @@ export default function ReportsPage() {
                           ) : (
                             <span className="text-muted-foreground">—</span>
                           )}
-                        </td>
+                        </td>}
                       </tr>
                     );
                   })}

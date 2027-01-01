@@ -1,3 +1,4 @@
+import { canSeeMoney, hideBookingsMoney } from "../../utils/money";
 import { Router } from "express";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
@@ -94,7 +95,7 @@ router.get(
       },
     });
     if (!property) throw ApiError.notFound("Property not found");
-    res.json({ success: true, data: property });
+    res.json({ success: true, data: { ...property, bookings: hideBookingsMoney(property.bookings, canSeeMoney(req.user)) } });
   })
 );
 

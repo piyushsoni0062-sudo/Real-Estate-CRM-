@@ -7,6 +7,7 @@ import { validate } from "../../middleware/validate";
 import { ApiError, asyncHandler } from "../../middleware/error";
 import { buildOrderBy, paginated, paginationQuery, toSkipTake } from "../../utils/pagination";
 import { logAudit } from "../../utils/audit";
+import { canSeeMoney, hideBookingMoney, hideBookingsMoney } from "../../utils/money";
 
 const router = Router();
 router.use(requireAuth);
@@ -14,7 +15,8 @@ router.use(requireAuth);
 const bookingBody = z.object({
   leadId: z.string().min(1),
   propertyId: z.string().min(1),
-  amount: z.coerce.number().positive(),
+  // Only admins (payments:manage) set money fields; for others the server uses the unit price.
+  amount: z.coerce.number().positive().optional(),
   tokenAmount: z.coerce.number().nonnegative().optional().nullable(),
   paymentPlan: z.string().max(200).optional().nullable(),
   status: z.enum(["PENDING", "CONFIRMED", "CANCELLED", "COMPLETED"]).default("PENDING"),
@@ -97,7 +99,7 @@ router.get(
       }),
       prisma.booking.count({ where }),
     ]);
-    res.json({ success: true, data: paginated(items, total, q) });
+    res.json({ success: true, data: paginated(hideBookingsMoney(items, canSeeMoney(req.user)), total, q) });
   })
 );
 
@@ -107,16 +109,24 @@ router.post(
   requirePermission("bookings", "create"),
   validate({ body: bookingBody }),
   asyncHandler(async (req, res) => {
-    const body = req.body as z.infer<typeof bookingBody>;
+    const money = canSeeMoney(req.user);
+    const input = req.body as z.infer<typeof bookingBody>;
     const [lead, property] = await Promise.all([
-      prisma.lead.findFirst({ where: { id: body.leadId, deletedAt: null } }),
-      prisma.property.findFirst({ where: { id: body.propertyId, deletedAt: null } }),
+      prisma.lead.findFirst({ where: { id: input.leadId, deletedAt: null } }),
+      prisma.property.findFirst({ where: { id: input.propertyId, deletedAt: null } }),
     ]);
     if (!lead) throw ApiError.notFound("Lead not found");
     if (!property) throw ApiError.notFound("Property not found");
     if (property.status === "SOLD" || property.status === "BOOKED") {
       throw ApiError.conflict(`Unit ${property.code} is already ${property.status.toLowerCase()}`);
     }
+    // Non-admins cannot set the deal amount, token or payment plan: the booking
+    // takes the unit's list price and an admin records payments later.
+    const body = money
+      ? input
+      : { ...input, amount: undefined, tokenAmount: null, paymentPlan: null };
+    const amount = body.amount ?? Number(property.price ?? 0);
+    if (!(amount > 0)) throw ApiError.badRequest("Deal amount is required");
 
     const booking = await prisma.$transaction(async (tx) => {
       // Convert lead into a customer record (idempotent per lead).
@@ -143,7 +153,7 @@ router.post(
       // Move the lead to "Booked" status + "Booking" pipeline stage automatically.
       await syncLeadForBooking(tx, lead.id, "BOOKED");
       const created = await tx.booking.create({
-        data: { ...body, customerId: customer.id, createdById: req.user!.id },
+        data: { ...body, amount, customerId: customer.id, createdById: req.user!.id },
         include,
       });
       // Record the token amount as the first payment, if given.
@@ -166,11 +176,11 @@ router.post(
         leadId: lead.id,
         userId: req.user!.id,
         type: "BOOKING",
-        title: `Booked ${property.title} (${property.code}) for ₹${body.amount.toLocaleString("en-IN")}`,
+        title: `Booked ${property.title} (${property.code})`,
       },
     });
-    logAudit(req, "CREATE", "Booking", booking.id, undefined, body);
-    res.status(201).json({ success: true, data: booking });
+    logAudit(req, "CREATE", "Booking", booking.id, undefined, { ...body, amount });
+    res.status(201).json({ success: true, data: hideBookingMoney(booking, money) });
   })
 );
 
@@ -182,6 +192,10 @@ router.patch(
   asyncHandler(async (req, res) => {
     const before = await prisma.booking.findUnique({ where: { id: req.params.id } });
     if (!before) throw ApiError.notFound("Booking not found");
+    const money = canSeeMoney(req.user);
+    if (!money && ["amount", "tokenAmount", "paymentPlan"].some((k) => req.body[k] !== undefined)) {
+      throw ApiError.forbidden("Only an admin can change the deal amount or payment plan");
+    }
 
     const booking = await prisma.$transaction(async (tx) => {
       const updated = await tx.booking.update({
@@ -215,14 +229,14 @@ router.patch(
       return updated;
     });
     logAudit(req, "UPDATE", "Booking", booking.id, { status: before.status }, req.body);
-    res.json({ success: true, data: booking });
+    res.json({ success: true, data: hideBookingMoney(booking, money) });
   })
 );
 
 // ---- POST /api/bookings/:id/payments — record a payment received ----
 router.post(
   "/:id/payments",
-  requirePermission("bookings", "update"),
+  requirePermission("payments", "manage"),
   validate({
     body: z.object({
       amount: z.coerce.number().positive("Amount must be greater than 0"),
@@ -267,7 +281,7 @@ router.post(
 // ---- DELETE /api/bookings/:id/payments/:paymentId — admin correction ----
 router.delete(
   "/:id/payments/:paymentId",
-  requirePermission("bookings", "manage"),
+  requirePermission("payments", "manage"),
   asyncHandler(async (req, res) => {
     const payment = await prisma.payment.findFirst({
       where: { id: req.params.paymentId, bookingId: req.params.id },

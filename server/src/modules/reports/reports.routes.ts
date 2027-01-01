@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../../lib/prisma";
 import { requireAuth, requirePermission } from "../../middleware/auth";
+import { canSeeMoney } from "../../utils/money";
 import { validate } from "../../middleware/validate";
 import { asyncHandler } from "../../middleware/error";
 import { logAudit } from "../../utils/audit";
@@ -118,6 +119,7 @@ router.get(
       : 0;
 
     logAudit(req, "VIEW_REPORT", "Report", null);
+    const money = canSeeMoney(req.user);
     res.json({
       success: true,
       data: {
@@ -125,7 +127,7 @@ router.get(
         overview: {
           leadsCreated,
           bookings,
-          revenue: Number(revenue._sum.amount ?? 0),
+          revenue: money ? Number(revenue._sum.amount ?? 0) : null,
           siteVisits,
           conversionRate: leadsCreated ? +((bookedCount / leadsCreated) * 100).toFixed(1) : 0,
         },
@@ -151,10 +153,10 @@ router.get(
             leads: u._count.leadsAssigned,
             visits: u._count.siteVisits,
             bookings: u.bookings.length,
-            revenue: u.bookings.reduce((sum, b) => sum + Number(b.amount), 0),
-            target: Number(u.salesTarget ?? 0),
+            revenue: money ? u.bookings.reduce((sum, b) => sum + Number(b.amount), 0) : null,
+            target: money ? Number(u.salesTarget ?? 0) : null,
           }))
-          .sort((a, b) => b.revenue - a.revenue),
+          .sort((a, b) => (b.revenue ?? b.bookings) - (a.revenue ?? a.bookings)),
         attendance: attendanceRows.map((g) => ({ name: g.status, value: g._count })),
         propertyInventory: propertyByType.map((g) => ({
           type: g.type,

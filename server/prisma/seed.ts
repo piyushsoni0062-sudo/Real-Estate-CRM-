@@ -12,7 +12,11 @@ const RESOURCES = [
 ];
 const ACTIONS = ["view", "create", "update", "delete", "manage", "import", "export"];
 /** Extra per-resource actions: leads:view_all lets a role see every lead, not only its own. */
-const EXTRA_PERMISSIONS = [{ resource: "leads", action: "view_all" }];
+const EXTRA_PERMISSIONS = [
+  { resource: "leads", action: "view_all" },
+  // Revenue and booking payments: admins only.
+  { resource: "payments", action: "manage" },
+];
 
 const ROLE_GRANTS: Record<string, string[] | "ALL"> = {
   "Super Admin": "ALL",
@@ -22,7 +26,7 @@ const ROLE_GRANTS: Record<string, string[] | "ALL"> = {
     "properties:manage", "customers:manage", "siteVisits:manage", "bookings:manage",
     "tasks:manage", "attendance:manage", "users:manage", "roles:view",
     "reports:view", "settings:manage", "integrations:manage", "files:manage",
-    "notifications:view", "expenses:manage",
+    "notifications:view", "expenses:manage", "payments:manage",
   ],
   Manager: [
     "dashboard:view",

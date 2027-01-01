@@ -1,3 +1,4 @@
+import { useAuth } from "@/lib/auth";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Banknote, CalendarCheck, CheckSquare, Target, UsersRound } from "lucide-react";
@@ -15,6 +16,7 @@ import type { TeamUser } from "@/lib/types";
 
 export default function TeamMemberPage() {
   const { id } = useParams<{ id: string }>();
+  const money = useAuth().can("payments", "manage");
 
   const { data: user, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["team-member", id],
@@ -90,6 +92,7 @@ export default function TeamMemberPage() {
         ))}
       </div>
 
+      {money && (
       <Card className="mt-4">
         <CardContent className="pt-5">
           <div className="flex items-center gap-2">
@@ -123,6 +126,7 @@ export default function TeamMemberPage() {
           )}
         </CardContent>
       </Card>
+      )}
     </div>
   );
 }

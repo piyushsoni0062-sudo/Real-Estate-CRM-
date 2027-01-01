@@ -501,7 +501,7 @@ export default function LeadDetailPage() {
                           <p className="text-xs text-muted-foreground">{formatDate(b.bookingDate)}</p>
                         </div>
                         <div className="flex items-center gap-2">
-                          <p className="text-sm font-semibold">{formatINR(b.amount)}</p>
+                          {b.amount != null && <p className="text-sm font-semibold">{formatINR(b.amount)}</p>}
                           <Badge color={b.status === "CANCELLED" ? "#EF4444" : "#10B981"}>{b.status}</Badge>
                         </div>
                       </div>
@@ -745,6 +745,9 @@ function BookUnitDialog({
   onBooked: () => void;
 }) {
   const toast = useToast();
+  const { can } = useAuth();
+  // Deal amount, token and payment plan are entered by admins only.
+  const money = can("payments", "manage");
   const [propertyId, setPropertyId] = useState("");
   const [amount, setAmount] = useState("");
   const [tokenAmount, setTokenAmount] = useState("");
@@ -771,9 +774,11 @@ function BookUnitDialog({
         await api.post("/bookings", {
           leadId,
           propertyId,
-          amount: Number(amount),
-          tokenAmount: tokenAmount ? Number(tokenAmount) : null,
-          paymentPlan: paymentPlan.trim() || null,
+          ...(money && {
+            amount: Number(amount),
+            tokenAmount: tokenAmount ? Number(tokenAmount) : null,
+            paymentPlan: paymentPlan.trim() || null,
+          }),
           notes: notes.trim() || null,
         })
       ).data,
@@ -826,6 +831,13 @@ function BookUnitDialog({
             </p>
           )}
         </div>
+        {!money && (
+          <p className="rounded-lg bg-muted p-3 text-xs text-muted-foreground">
+            Deal amount aur payment Admin bharenge. Aap sirf unit book karein.
+          </p>
+        )}
+        {money && (
+        <>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <Label htmlFor="bk-amount">Deal Amount (₹) *</Label>
@@ -860,6 +872,8 @@ function BookUnitDialog({
             placeholder="e.g. 30% now, rest in 6 monthly installments"
           />
         </div>
+        </>
+        )}
         <div>
           <Label htmlFor="bk-notes">Notes</Label>
           <Textarea id="bk-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
@@ -868,7 +882,7 @@ function BookUnitDialog({
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button
             variant="success"
-            disabled={!propertyId || !amount || Number(amount) <= 0}
+            disabled={!propertyId || (money && (!amount || Number(amount) <= 0))}
             loading={book.isPending}
             onClick={() => book.mutate()}
           >

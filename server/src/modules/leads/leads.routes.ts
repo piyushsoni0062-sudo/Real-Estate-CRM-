@@ -1,3 +1,4 @@
+import { canSeeMoney, hideBookingsMoney } from "../../utils/money";
 import { Router } from "express";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
@@ -413,7 +414,7 @@ router.get(
       },
     });
     if (!lead) throw ApiError.notFound("Lead not found");
-    res.json({ success: true, data: lead });
+    res.json({ success: true, data: { ...lead, bookings: hideBookingsMoney(lead.bookings, canSeeMoney(req.user)) } });
   })
 );
 

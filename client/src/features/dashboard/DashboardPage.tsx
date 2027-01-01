@@ -46,7 +46,7 @@ interface DashboardData {
     openFollowUps: number;
     siteVisitsToday: number;
     bookings: number;
-    revenue: number;
+    revenue: number | null;
     pendingTasks: number;
     presentEmployees: number;
   };
@@ -54,7 +54,7 @@ interface DashboardData {
     leadSources: Array<{ name: string; color: string; value: number }>;
     salesFunnel: Array<{ name: string; color: string; value: number }>;
     monthlyRevenue: Array<{ month: string; revenue: number }>;
-    employeePerformance: Array<{ name: string; leads: number; revenue: number; target: number }>;
+    employeePerformance: Array<{ name: string; leads: number; revenue: number | null; target: number | null }>;
     propertyPerformance: Array<{ name: string; leads: number; total: number; sold: number }>;
   };
   lists: {
@@ -102,7 +102,10 @@ const CARD_DEFS = [
 ] as const;
 
 export default function DashboardPage() {
-  const { user } = useAuth();
+  const { user, can } = useAuth();
+  // Revenue and deal amounts are admin-only.
+  const money = can("payments", "manage");
+  const cardDefs = CARD_DEFS.filter((d) => money || !("money" in d && d.money));
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["dashboard"],
     queryFn: async () => (await api.get<ApiResponse<DashboardData>>("/dashboard")).data.data,
@@ -126,7 +129,7 @@ export default function DashboardPage() {
 
       {/* Stat cards */}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        {CARD_DEFS.map((def) => (
+        {cardDefs.map((def) => (
           <Card key={def.key} className="p-4">
             {isLoading ? (
               <div className="space-y-2">
@@ -142,7 +145,7 @@ export default function DashboardPage() {
                 <p className="mt-2.5 text-2xl font-bold tracking-tight">
                   {"money" in def && def.money
                     ? formatINR(data!.cards[def.key])
-                    : data!.cards[def.key].toLocaleString("en-IN")}
+                    : (data!.cards[def.key] ?? 0).toLocaleString("en-IN")}
                 </p>
                 <p className="text-xs font-medium text-muted-foreground">{def.label}</p>
               </>
@@ -152,7 +155,8 @@ export default function DashboardPage() {
       </div>
 
       {/* Charts row 1 */}
-      <div className="mt-6 grid gap-4 lg:grid-cols-3">
+      <div className={`mt-6 grid gap-4 ${money ? "lg:grid-cols-3" : "lg:grid-cols-2"}`}>
+        {money && (
         <Card>
           <CardHeader>
             <CardTitle>Monthly Revenue</CardTitle>
@@ -192,6 +196,7 @@ export default function DashboardPage() {
             )}
           </CardContent>
         </Card>
+        )}
 
         <Card>
           <CardHeader>
@@ -285,9 +290,13 @@ export default function DashboardPage() {
                 <BarChart data={data!.charts.employeePerformance.slice(0, 6)}>
                   <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
                   <XAxis dataKey="name" tick={{ fontSize: 11 }} stroke="hsl(var(--muted-foreground))" />
-                  <YAxis tickFormatter={(v: number) => formatINR(v)} tick={{ fontSize: 11 }} width={70} stroke="hsl(var(--muted-foreground))" />
+                  <YAxis tickFormatter={(v: number) => (money ? formatINR(v) : String(v))} tick={{ fontSize: 11 }} width={money ? 70 : 40} stroke="hsl(var(--muted-foreground))" allowDecimals={false} />
                   <Tooltip
-                    formatter={(v, name) => [formatINR(Number(v)), name === "revenue" ? "Achieved" : "Target"]}
+                    formatter={(v, name) =>
+                      money
+                        ? [formatINR(Number(v)), name === "Achieved" ? "Achieved" : "Target"]
+                        : [Number(v), "Leads"]
+                    }
                     contentStyle={{
                       borderRadius: 12,
                       border: "1px solid hsl(var(--border))",
@@ -296,8 +305,14 @@ export default function DashboardPage() {
                     }}
                   />
                   <Legend wrapperStyle={{ fontSize: 11 }} />
-                  <Bar dataKey="revenue" name="Achieved" fill="hsl(var(--primary))" radius={[6, 6, 0, 0]} />
-                  <Bar dataKey="target" name="Target" fill="hsl(var(--border))" radius={[6, 6, 0, 0]} />
+                  {money ? (
+                    <>
+                      <Bar dataKey="revenue" name="Achieved" fill="hsl(var(--primary))" radius={[6, 6, 0, 0]} />
+                      <Bar dataKey="target" name="Target" fill="hsl(var(--border))" radius={[6, 6, 0, 0]} />
+                    </>
+                  ) : (
+                    <Bar dataKey="leads" name="Leads" fill="hsl(var(--primary))" radius={[6, 6, 0, 0]} />
+                  )}
                 </BarChart>
               </ResponsiveContainer>
             )}
@@ -455,7 +470,7 @@ export default function DashboardPage() {
                     </p>
                   </div>
                   <div className="flex items-center gap-3">
-                    <p className="text-sm font-semibold">{formatINR(b.amount)}</p>
+                    {money && <p className="text-sm font-semibold">{formatINR(b.amount)}</p>}
                     <Badge
                       color={
                         b.status === "CONFIRMED" || b.status === "COMPLETED" ? "#10B981" : "#F59E0B"

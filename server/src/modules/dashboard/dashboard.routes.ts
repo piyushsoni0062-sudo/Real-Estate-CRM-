@@ -3,6 +3,7 @@ import { prisma } from "../../lib/prisma";
 import { hasPermission, requireAuth, requirePermission } from "../../middleware/auth";
 import { asyncHandler } from "../../middleware/error";
 import { canViewAllLeads, leadScope } from "../../utils/leadScope";
+import { canSeeMoney, hideBookingsMoney } from "../../utils/money";
 
 const router = Router();
 router.use(requireAuth, requirePermission("dashboard", "view"));
@@ -161,6 +162,7 @@ router.get(
       prisma.leadSourceOption.findMany(),
       prisma.pipelineStage.findMany({ orderBy: { order: "asc" } }),
     ]);
+    const money = canSeeMoney(req.user);
     const sourceName = new Map(sources.map((s) => [s.id, s]));
     const stageName = new Map(stages.map((s) => [s.id, s]));
 
@@ -186,7 +188,8 @@ router.get(
           openFollowUps,
           siteVisitsToday,
           bookings: bookingsThisMonth,
-          revenue: Number(revenueAgg._sum.amount ?? 0),
+          // Revenue is admin-only (payments:manage); others get null.
+          revenue: money ? Number(revenueAgg._sum.amount ?? 0) : null,
           pendingTasks,
           presentEmployees: presentToday,
         },
@@ -201,15 +204,15 @@ router.get(
             color: s.color,
             value: stageFunnel.find((g) => g.stageId === s.id)?._count ?? 0,
           })),
-          monthlyRevenue: Array.from(revenueByMonth, ([month, revenue]) => ({ month, revenue })),
+          monthlyRevenue: money ? Array.from(revenueByMonth, ([month, revenue]) => ({ month, revenue })) : [],
           employeePerformance: employeePerformance
             .map((u) => ({
               name: u.name,
               leads: u._count.leadsAssigned,
-              revenue: u.bookings.reduce((sum, b) => sum + Number(b.amount), 0),
-              target: Number(u.salesTarget ?? 0),
+              revenue: money ? u.bookings.reduce((sum, b) => sum + Number(b.amount), 0) : null,
+              target: money ? Number(u.salesTarget ?? 0) : null,
             }))
-            .sort((a, b) => b.revenue - a.revenue),
+            .sort((a, b) => (b.revenue ?? b.leads) - (a.revenue ?? a.leads)),
           propertyPerformance: propertyPerformance.map((p) => ({
             name: p.name,
             leads: p._count.leads,
@@ -218,7 +221,7 @@ router.get(
           })),
         },
         lists: {
-          recentBookings,
+          recentBookings: hideBookingsMoney(recentBookings, money),
           upcomingFollowUps,
           todaysTasks,
           latestActivities,

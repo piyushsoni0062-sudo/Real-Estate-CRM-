@@ -277,6 +277,7 @@ interface PerfRow {
 }
 
 function TeamPerformance() {
+  const money = useAuth().can("payments", "manage");
   const from = useMemo(() => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
@@ -310,8 +311,8 @@ function TeamPerformance() {
                   <th className="px-2 py-2 text-center font-semibold">Leads</th>
                   <th className="px-2 py-2 text-center font-semibold">Site Visits</th>
                   <th className="px-2 py-2 text-center font-semibold">Bookings</th>
-                  <th className="px-2 py-2 text-right font-semibold">Revenue</th>
-                  <th className="w-56 px-2 py-2 font-semibold">Target Progress</th>
+                  {money && <th className="px-2 py-2 text-right font-semibold">Revenue</th>}
+                  {money && <th className="w-56 px-2 py-2 font-semibold">Target Progress</th>}
                 </tr>
               </thead>
               <tbody>
@@ -331,8 +332,8 @@ function TeamPerformance() {
                       <td className="px-2 py-2.5 text-center">{e.leads}</td>
                       <td className="px-2 py-2.5 text-center">{e.visits}</td>
                       <td className="px-2 py-2.5 text-center font-semibold">{e.bookings}</td>
-                      <td className="px-2 py-2.5 text-right font-semibold">{formatINR(e.revenue)}</td>
-                      <td className="px-2 py-2.5">
+                      {money && <td className="px-2 py-2.5 text-right font-semibold">{formatINR(e.revenue)}</td>}
+                      {money && <td className="px-2 py-2.5">
                         {pct !== null ? (
                           <div>
                             <div className="flex justify-between text-xs">
@@ -349,7 +350,7 @@ function TeamPerformance() {
                         ) : (
                           <span className="text-xs text-muted-foreground">No target set</span>
                         )}
-                      </td>
+                      </td>}
                     </tr>
                   );
                 })}

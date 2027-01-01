@@ -4,7 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { BadgeIndianRupee, FileText, Gift, Paperclip, Plus, Search, Trash2, X } from "lucide-react";
+import { BadgeIndianRupee, FileText, Gift, Paperclip, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { api, ApiResponse, errorMessage, Paginated } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatINR, formatDate } from "@/lib/utils";
@@ -111,9 +111,11 @@ export default function CustomersPage() {
           <span className="text-sm text-muted-foreground">None</span>
         ) : (
           <span>
-            <span className="text-sm font-semibold">
-              {formatINR(c.bookings.reduce((s, b) => s + Number(b.amount), 0))}
-            </span>
+            {can("payments", "manage") && (
+              <span className="text-sm font-semibold">
+                {formatINR(c.bookings.reduce((s, b) => s + Number(b.amount), 0))}
+              </span>
+            )}
             <span className="ml-1.5">
               <Badge>{c.bookings.length}</Badge>
             </span>
@@ -319,6 +321,8 @@ function CustomerDetailDialog({
   const toast = useToast();
   const queryClient = useQueryClient();
   const { can } = useAuth();
+  // Deal amounts and payments are admin-only.
+  const money = can("payments", "manage");
   const fileRef = useRef<HTMLInputElement>(null);
   const [payFor, setPayFor] = useState<string | null>(null); // bookingId being paid
   const [pay, setPay] = useState({ amount: "", method: "UPI", reference: "" });
@@ -346,6 +350,34 @@ function CustomerDetailDialog({
     queryClient.invalidateQueries({ queryKey: ["customer", customerId] });
     queryClient.invalidateQueries({ queryKey: ["customers"] });
   };
+
+  // Admin: edit a booking's deal amount / payment plan, or remove a wrong payment.
+  const [editFor, setEditFor] = useState<string | null>(null);
+  const [edit, setEdit] = useState({ amount: "", paymentPlan: "" });
+  const saveDeal = useMutation({
+    mutationFn: async (bookingId: string) =>
+      (
+        await api.patch(`/bookings/${bookingId}`, {
+          amount: Number(edit.amount),
+          paymentPlan: edit.paymentPlan.trim() || null,
+        })
+      ).data,
+    onSuccess: () => {
+      invalidate();
+      setEditFor(null);
+      toast.success("Deal amount updated");
+    },
+    onError: (err) => toast.error("Update failed", errorMessage(err)),
+  });
+  const removePayment = useMutation({
+    mutationFn: async ({ bookingId, paymentId }: { bookingId: string; paymentId: string }) =>
+      (await api.delete(`/bookings/${bookingId}/payments/${paymentId}`)).data,
+    onSuccess: () => {
+      invalidate();
+      toast.success("Payment removed");
+    },
+    onError: (err) => toast.error("Could not remove payment", errorMessage(err)),
+  });
 
   const addPayment = useMutation({
     mutationFn: async (bookingId: string) =>
@@ -424,6 +456,7 @@ function CustomerDetailDialog({
       ) : (
         <div className="space-y-5">
           {/* Payment summary */}
+          {money && (
           <div className="grid grid-cols-3 gap-3">
             <div className="rounded-xl border p-3 text-center">
               <p className="text-lg font-bold">{formatINR(totalDeal)}</p>
@@ -440,6 +473,7 @@ function CustomerDetailDialog({
               <p className="text-xs text-muted-foreground">Balance</p>
             </div>
           </div>
+          )}
 
           {c.lead && (
             <p className="text-sm text-muted-foreground">
@@ -457,7 +491,7 @@ function CustomerDetailDialog({
           {/* Bookings + payments */}
           <div>
             <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase text-muted-foreground">
-              <BadgeIndianRupee className="h-3.5 w-3.5" /> Bookings & Payments
+              <BadgeIndianRupee className="h-3.5 w-3.5" /> {money ? "Bookings & Payments" : "Bookings"}
             </p>
             {c.bookings.length === 0 ? (
               <p className="rounded-xl bg-muted p-3 text-sm text-muted-foreground">
@@ -492,10 +526,57 @@ function CustomerDetailDialog({
                           >
                             {b.status}
                           </Badge>
-                          <p className="text-sm font-bold">{formatINR(b.amount)}</p>
+                          {money && <p className="text-sm font-bold">{formatINR(b.amount)}</p>}
+                          {money && (
+                            <button
+                              type="button"
+                              aria-label="Edit deal amount"
+                              className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                              onClick={() => {
+                                setEditFor(b.id);
+                                setEdit({ amount: String(Number(b.amount)), paymentPlan: b.paymentPlan ?? "" });
+                              }}
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                         </div>
                       </div>
+                      {money && editFor === b.id && (
+                        <div className="mt-2 flex flex-wrap items-end gap-2 rounded-lg bg-muted/50 p-2">
+                          <div className="w-36">
+                            <Label htmlFor={`deal-${b.id}`}>Deal Amount (₹)</Label>
+                            <Input
+                              id={`deal-${b.id}`}
+                              type="number"
+                              min={1}
+                              value={edit.amount}
+                              onChange={(e) => setEdit((s) => ({ ...s, amount: e.target.value }))}
+                            />
+                          </div>
+                          <div className="min-w-[160px] flex-1">
+                            <Label htmlFor={`plan-${b.id}`}>Payment Plan</Label>
+                            <Input
+                              id={`plan-${b.id}`}
+                              value={edit.paymentPlan}
+                              onChange={(e) => setEdit((s) => ({ ...s, paymentPlan: e.target.value }))}
+                              placeholder="e.g. 30% now, rest in 6 installments"
+                            />
+                          </div>
+                          <Button size="sm" variant="outline" onClick={() => setEditFor(null)}>Cancel</Button>
+                          <Button
+                            size="sm"
+                            disabled={!(Number(edit.amount) > 0)}
+                            loading={saveDeal.isPending}
+                            onClick={() => saveDeal.mutate(b.id)}
+                          >
+                            Save
+                          </Button>
+                        </div>
+                      )}
 
+                      {money && (
+                      <>
                       <div
                         className="mt-2 h-2 overflow-hidden rounded-full bg-muted"
                         role="progressbar"
@@ -511,8 +592,10 @@ function CustomerDetailDialog({
                       <p className="mt-1 text-xs text-muted-foreground">
                         Received {formatINR(paidAmt)} · Balance {formatINR(balance)}
                       </p>
+                      </>
+                      )}
 
-                      {(b.payments ?? []).length > 0 && (
+                      {money && (b.payments ?? []).length > 0 && (
                         <div className="mt-2 space-y-1">
                           {b.payments!.map((p) => (
                             <div
@@ -523,13 +606,27 @@ function CustomerDetailDialog({
                                 {formatDate(p.paidAt)} · {p.method.replace("_", " ")}
                                 {p.reference ? ` · ${p.reference}` : ""}
                               </span>
-                              <span className="font-semibold">{formatINR(p.amount)}</span>
+                              <span className="flex items-center gap-1.5">
+                                <span className="font-semibold">{formatINR(p.amount)}</span>
+                                <button
+                                  type="button"
+                                  aria-label="Remove payment"
+                                  className="rounded p-0.5 text-muted-foreground hover:text-destructive"
+                                  onClick={() => {
+                                    if (window.confirm(`Remove payment of ${formatINR(p.amount)}?`)) {
+                                      removePayment.mutate({ bookingId: b.id, paymentId: p.id });
+                                    }
+                                  }}
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                </button>
+                              </span>
                             </div>
                           ))}
                         </div>
                       )}
 
-                      {can("bookings", "update") &&
+                      {money &&
                         b.status !== "CANCELLED" &&
                         (payFor === b.id ? (
                           <div className="mt-2 flex flex-wrap items-end gap-2">

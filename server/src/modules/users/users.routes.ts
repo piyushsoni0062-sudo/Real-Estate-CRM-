@@ -3,6 +3,7 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../lib/prisma";
 import { requireAuth, requirePermission } from "../../middleware/auth";
+import { canSeeMoney } from "../../utils/money";
 import { validate } from "../../middleware/validate";
 import { ApiError, asyncHandler } from "../../middleware/error";
 import { hashPassword } from "../../lib/password";
@@ -135,7 +136,7 @@ router.get(
           leads: leadCount,
           siteVisits,
           bookings,
-          monthRevenue: revenue._sum.amount?.toString() ?? "0",
+          monthRevenue: canSeeMoney(req.user) ? revenue._sum.amount?.toString() ?? "0" : null,
           pendingTasks,
         },
       },

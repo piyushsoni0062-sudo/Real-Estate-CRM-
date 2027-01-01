@@ -3,6 +3,7 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../lib/prisma";
 import { requireAuth, requirePermission } from "../../middleware/auth";
+import { canSeeMoney, hideBookingsMoney } from "../../utils/money";
 import { validate } from "../../middleware/validate";
 import { ApiError, asyncHandler } from "../../middleware/error";
 import { buildOrderBy, paginated, paginationQuery, toSkipTake } from "../../utils/pagination";
@@ -60,7 +61,11 @@ router.get(
       }),
       prisma.customer.count({ where }),
     ]);
-    res.json({ success: true, data: paginated(items, total, q) });
+    const money = canSeeMoney(req.user);
+    res.json({
+      success: true,
+      data: paginated(items.map((c) => ({ ...c, bookings: hideBookingsMoney(c.bookings, money) })), total, q),
+    });
   })
 );
 
@@ -74,7 +79,7 @@ router.get(
       include: { ...include, files: true },
     });
     if (!customer) throw ApiError.notFound("Customer not found");
-    res.json({ success: true, data: customer });
+    res.json({ success: true, data: { ...customer, bookings: hideBookingsMoney(customer.bookings, canSeeMoney(req.user)) } });
   })
 );
 
@@ -114,7 +119,7 @@ router.patch(
       include,
     });
     logAudit(req, "UPDATE", "Customer", customer.id, undefined, req.body);
-    res.json({ success: true, data: customer });
+    res.json({ success: true, data: { ...customer, bookings: hideBookingsMoney(customer.bookings, canSeeMoney(req.user)) } });
   })
 );
 
