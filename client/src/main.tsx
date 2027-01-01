@@ -26,6 +26,19 @@ for (const ev of ["gesturestart", "gesturechange", "gestureend"]) {
   document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
 }
 
+// Installed apps (above all on iPhone) can stay open for days without a page load,
+// so ask the service worker to check for a new version on every return to the app
+// and once an hour; a new version then installs and reloads the app by itself.
+if ("serviceWorker" in navigator) {
+  const checkForUpdate = () => {
+    navigator.serviceWorker.getRegistration().then((reg) => reg?.update()).catch(() => undefined);
+  };
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") checkForUpdate();
+  });
+  setInterval(checkForUpdate, 60 * 60 * 1000);
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>

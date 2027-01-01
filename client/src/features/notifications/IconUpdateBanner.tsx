@@ -36,9 +36,9 @@ export function IconUpdateBanner() {
       <div className="min-w-0 flex-1">
         <p className="font-semibold">Naya app icon lagayein</p>
         <p className="text-muted-foreground">
-          iPhone purana icon khud nahi badalta. Home Screen par is app ka icon dabaye rakhein → Remove App →
-          Remove from Home Screen. Phir Safari mein site kholkar Share → Add to Home Screen karein, aur login karke
-          My Profile mein notifications on karein.
+          iPhone purana icon khud nahi badalta. Pehle purana app hatayein, warna phone par do app ho jayenge:
+          Home Screen par is app ka icon dabaye rakhein → Remove App → Remove from Home Screen. Phir Safari mein
+          site kholkar Share → Add to Home Screen karein, aur login karke My Profile mein notifications on karein.
         </p>
         <button onClick={done} className="mt-2 rounded-lg bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">
           Ho gaya

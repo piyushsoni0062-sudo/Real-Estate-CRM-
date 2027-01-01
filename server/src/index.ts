@@ -59,6 +59,8 @@ async function prepareDatabase() {
  * built React assets there so the web server serves them directly and only API
  * calls reach Node. index.html stays with Node so a new deploy is picked up at once.
  */
+const NODE_ONLY = new Set(["index.html", "sw.js", "registerSW.js", "manifest.webmanifest", "push-sw.js"]);
+
 function mirrorStaticAssets() {
   const target = process.env.STATIC_MIRROR_DIR;
   if (!target) return;
@@ -70,8 +72,13 @@ function mirrorStaticAssets() {
     fs.cpSync(source, target, {
       recursive: true,
       force: true,
-      filter: (src) => path.relative(source, src) !== "index.html",
+      filter: (src) => !NODE_ONLY.has(path.relative(source, src)),
     });
+    // LiteSpeed caches static files for 7 days. The service worker and manifest
+    // must stay fresh so installed apps update, so Node (no-cache) serves them.
+    for (const f of NODE_ONLY) {
+      if (f !== "index.html") fs.rmSync(path.join(target, f), { force: true });
+    }
     console.log(`📦 Static assets mirrored to ${target}`);
   } catch (err) {
     console.error("⚠️  Static asset mirror failed:", err instanceof Error ? err.message : err);
