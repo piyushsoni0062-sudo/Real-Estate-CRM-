@@ -28,6 +28,7 @@ import settingRoutes from "./modules/settings/settings.routes";
 import uploadRoutes from "./modules/uploads/uploads.routes";
 import searchRoutes from "./modules/search/search.routes";
 import webhookRoutes from "./modules/webhooks/webhooks.routes";
+import pushRoutes from "./modules/push/push.routes";
 
 export function createApp() {
   const app = express();
@@ -95,6 +96,7 @@ export function createApp() {
   app.use("/api/uploads", uploadRoutes);
   app.use("/api/search", searchRoutes);
   app.use("/api/webhooks", webhookRoutes);
+  app.use("/api/push", pushRoutes);
 
   // Single-server deploy (e.g. Hostinger Node.js hosting): serve the built React
   // app from the same origin as the API, with SPA fallback for client routes.

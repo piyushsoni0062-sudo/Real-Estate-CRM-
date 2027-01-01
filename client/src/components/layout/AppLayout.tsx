@@ -27,6 +27,8 @@ import {
 import { api, ApiResponse } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { APP_NAME } from "@/lib/branding";
+import { PushBanner } from "@/features/notifications/PushControls";
+import { syncPushSubscription } from "@/lib/push";
 import { cn, timeAgo } from "@/lib/utils";
 import { Avatar, Badge, Dropdown, DropdownItem } from "@/components/ui/primitives";
 import type { Notification, FollowUp } from "@/lib/types";
@@ -82,6 +84,11 @@ export default function AppLayout() {
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
+  }, []);
+
+  // Re-register this device's push subscription for the signed-in user.
+  useEffect(() => {
+    void syncPushSubscription();
   }, []);
 
   const { data: notif } = useQuery({
@@ -367,6 +374,7 @@ export default function AppLayout() {
         </header>
 
         <main className="flex-1 p-4 sm:p-6">
+          <PushBanner />
           <Outlet />
         </main>
       </div>

@@ -20,3 +20,16 @@ This branch runs the whole CRM as **one Node.js app** on Hostinger web hosting
 | `APP_NAME` | `Vrindavan Property Hub` |
 
 Demo login: `9000000001` / `Password@123` (Super Admin); `9000000002`–`9000000008` for other roles.
+
+## Push notifications
+
+Set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (and optionally `CRON_SECRET`) in the
+Node.js environment variables. Each user turns notifications on once per device from the banner or
+**My Profile → Phone & desktop notifications**. iPhone/iPad (iOS 16.4+) need the site added to the
+Home Screen first and opened from there. Reminders are checked every minute in-process; the
+keep-warm cron can call `/api/push/cron?key=<CRON_SECRET>` instead of `/api/health` so reminders also
+go out if the process had been idle.
+
+Alerts sent: new lead (Super Admin, Admin, Manager + assignee), lead/bulk assignment, follow-up
+assigned, follow-up/call due (10 min before), site visit (assigned + 60 min before), task assigned
+and due.

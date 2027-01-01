@@ -62,25 +62,26 @@ model User {
   createdAt           DateTime    @default(now())
   updatedAt           DateTime    @updatedAt
 
-  refreshTokens  RefreshToken[]
-  leadsAssigned  Lead[]         @relation("LeadAssignee")
-  leadsCreated   Lead[]         @relation("LeadCreator")
-  activities     LeadActivity[]
-  leadNotes      LeadNote[]
-  followUps      FollowUp[]     @relation("FollowUpAssignee")
-  siteVisits     SiteVisit[]
-  tasksAssigned  Task[]         @relation("TaskAssignee")
-  tasksCreated   Task[]         @relation("TaskCreator")
-  taskComments   TaskComment[]
-  attendance     Attendance[]
-  leaves         Leave[]        @relation("LeaveUser")
-  leavesApproved Leave[]        @relation("LeaveApprover")
-  notifications  Notification[]
-  auditLogs      AuditLog[]
-  uploads        FileUpload[]
-  teams          TeamMember[]
-  teamsManaged   Team[]         @relation("TeamManager")
-  bookings       Booking[]
+  refreshTokens     RefreshToken[]
+  leadsAssigned     Lead[]             @relation("LeadAssignee")
+  leadsCreated      Lead[]             @relation("LeadCreator")
+  activities        LeadActivity[]
+  leadNotes         LeadNote[]
+  followUps         FollowUp[]         @relation("FollowUpAssignee")
+  siteVisits        SiteVisit[]
+  tasksAssigned     Task[]             @relation("TaskAssignee")
+  tasksCreated      Task[]             @relation("TaskCreator")
+  taskComments      TaskComment[]
+  attendance        Attendance[]
+  leaves            Leave[]            @relation("LeaveUser")
+  leavesApproved    Leave[]            @relation("LeaveApprover")
+  notifications     Notification[]
+  pushSubscriptions PushSubscription[]
+  auditLogs         AuditLog[]
+  uploads           FileUpload[]
+  teams             TeamMember[]
+  teamsManaged      Team[]             @relation("TeamManager")
+  bookings          Booking[]
 
   @@index([roleId])
   @@index([deletedAt])
@@ -261,12 +262,14 @@ model FollowUp {
   notes        String?        @db.Text
   status       FollowUpStatus @default(PENDING)
   completedAt  DateTime?
+  remindedAt   DateTime?
   createdById  String?
   createdAt    DateTime       @default(now())
   updatedAt    DateTime       @updatedAt
 
   @@index([assignedToId, dueAt])
   @@index([leadId])
+  @@index([status, dueAt])
 }
 
 enum RepeatInterval {
@@ -433,6 +436,7 @@ model SiteVisit {
   checkInAt    DateTime?
   checkInLat   Float?
   checkInLng   Float?
+  remindedAt   DateTime?
   feedback     String?         @db.Text
   remarks      String?         @db.Text
   createdById  String?
@@ -526,6 +530,7 @@ model Task {
   dueAt        DateTime?
   repeat       RepeatInterval @default(NONE)
   checklist    Json?
+  remindedAt   DateTime?
   completedAt  DateTime?
   deletedAt    DateTime?
   createdAt    DateTime       @default(now())
@@ -649,6 +654,22 @@ model Notification {
   createdAt DateTime  @default(now())
 
   @@index([userId, readAt])
+}
+
+// Web Push subscription for one browser/device of a user.
+model PushSubscription {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpointHash String   @unique
+  endpoint     String   @db.Text
+  p256dh       String   @db.Text
+  auth         String   @db.Text
+  userAgent    String?  @db.Text
+  createdAt    DateTime @default(now())
+  lastUsedAt   DateTime @default(now())
+
+  @@index([userId])
 }
 
 model Setting {

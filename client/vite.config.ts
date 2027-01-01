@@ -10,7 +10,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: "autoUpdate",
-      includeAssets: ["favicon.svg", "apple-touch-icon.png"],
+      includeAssets: ["favicon.svg", "apple-touch-icon.png", "push-sw.js"],
       manifest: {
         name: APP_NAME,
         short_name: APP_NAME.length <= 12 ? APP_NAME : "VP Hub CRM",
@@ -39,6 +39,8 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/api/, /^\/uploads/],
         globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
         cleanupOutdatedCaches: true,
+        // Push + notification-click handlers (public/push-sw.js).
+        importScripts: ["/push-sw.js"],
       },
       devOptions: { enabled: false },
     }),

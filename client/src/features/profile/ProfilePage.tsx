@@ -5,6 +5,7 @@ import { KeyRound, LogOut, Save } from "lucide-react";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useToast } from "@/components/ui/toast";
+import { PushSettingsCard } from "@/features/notifications/PushControls";
 import {
   Avatar,
   Badge,
@@ -63,6 +64,9 @@ export default function ProfilePage() {
       <PageHeader title="My Profile" />
 
       <div className="grid gap-4 lg:grid-cols-2">
+        <div className="lg:col-span-2">
+          <PushSettingsCard />
+        </div>
         <Card>
           <CardHeader><CardTitle>Account</CardTitle></CardHeader>
           <CardContent className="space-y-4">

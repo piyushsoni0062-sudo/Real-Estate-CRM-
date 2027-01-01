@@ -88,13 +88,13 @@ router.post(
         leadId: visit.leadId,
         userId: req.user!.id,
         type: "SITE_VISIT",
-        title: `Site visit scheduled for ${visit.scheduledAt.toLocaleString("en-IN")}`,
+        title: `Site visit scheduled for ${visit.scheduledAt.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" })}`,
       },
     });
     if (visit.assignedToId !== req.user!.id) {
       notify(visit.assignedToId, {
         title: "Site visit assigned",
-        body: `${visit.lead.name} — ${visit.scheduledAt.toLocaleString("en-IN")}`,
+        body: `${visit.lead.name} — ${visit.scheduledAt.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" })}`,
         type: "SITE_VISIT",
         link: "/site-visits",
       });

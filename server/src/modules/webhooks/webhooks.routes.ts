@@ -4,7 +4,7 @@ import rateLimit from "express-rate-limit";
 import { prisma } from "../../lib/prisma";
 import { ApiError, asyncHandler } from "../../middleware/error";
 import { validate } from "../../middleware/validate";
-import { notify } from "../../utils/audit";
+import { notifyRoles, LEAD_ALERT_ROLES } from "../../utils/audit";
 import { sendWhatsAppText, welcomeMessageFor } from "../../lib/whatsapp";
 
 const router = Router();
@@ -105,18 +105,13 @@ async function captureInboundLead(
   });
 
   // Alert admins about the fresh inbound lead.
-  const admins = await prisma.user.findMany({
-    where: { deletedAt: null, isActive: true, role: { name: { in: ["Super Admin", "Admin"] } } },
-    select: { id: true },
+  await notifyRoles(LEAD_ALERT_ROLES, {
+    title: `New lead from ${input.sourceName}`,
+    body: `${lead.name} (${lead.mobile})`,
+    type: "NEW_LEAD",
+    link: `/leads/${lead.id}`,
+    call: lead.mobile,
   });
-  for (const a of admins) {
-    notify(a.id, {
-      title: `New lead from ${input.sourceName}`,
-      body: `${lead.name} (${lead.mobile})`,
-      type: "LEAD_ASSIGNED",
-      link: `/leads/${lead.id}`,
-    });
-  }
 
   // Auto WhatsApp welcome — fire and forget, logged on the timeline when sent.
   void (async () => {

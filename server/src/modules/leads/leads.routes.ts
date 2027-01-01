@@ -6,7 +6,7 @@ import { requireAuth, requirePermission } from "../../middleware/auth";
 import { validate } from "../../middleware/validate";
 import { ApiError, asyncHandler } from "../../middleware/error";
 import { buildOrderBy, paginated, paginationQuery, toSkipTake } from "../../utils/pagination";
-import { logAudit, notify } from "../../utils/audit";
+import { logAudit, notify, notifyRoles, LEAD_ALERT_ROLES } from "../../utils/audit";
 
 const router = Router();
 router.use(requireAuth);
@@ -224,8 +224,20 @@ router.post(
         body: `${lead.name} (${lead.mobile})`,
         type: "LEAD_ASSIGNED",
         link: `/leads/${lead.id}`,
+        call: lead.mobile,
       });
     }
+    void notifyRoles(
+      LEAD_ALERT_ROLES,
+      {
+        title: "New lead added",
+        body: `${lead.name} (${lead.mobile})${lead.source?.name ? ` · ${lead.source.name}` : ""}`,
+        type: "NEW_LEAD",
+        link: `/leads/${lead.id}`,
+        call: lead.mobile,
+      },
+      [req.user!.id, lead.assignedToId]
+    ).catch((err) => console.error("New-lead alert failed:", err));
     logAudit(req, "CREATE", "Lead", lead.id, undefined, body);
     res.status(201).json({ success: true, data: lead });
   })
@@ -523,6 +535,21 @@ router.post(
       include: { assignedTo: { select: { id: true, name: true } } },
     });
     await addActivity(req.params.id, req.user!.id, "FOLLOWUP", "Follow-up scheduled", req.body.notes);
+    if (followUp.assignedToId !== req.user!.id) {
+      const lead = await prisma.lead.findUnique({
+        where: { id: req.params.id },
+        select: { name: true, mobile: true },
+      });
+      if (lead) {
+        notify(followUp.assignedToId, {
+          title: "Follow-up assigned to you",
+          body: `${lead.name} · ${followUp.dueAt.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" })}`,
+          type: "FOLLOWUP",
+          link: `/leads/${req.params.id}`,
+          call: lead.mobile,
+        });
+      }
+    }
     res.status(201).json({ success: true, data: followUp });
   })
 );
