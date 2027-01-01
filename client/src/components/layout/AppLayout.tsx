@@ -151,15 +151,9 @@ export default function AppLayout() {
         )}
         aria-label="Main navigation"
       >
-        <div className="flex h-16 items-center gap-2.5 border-b px-5">
-          <img src="/favicon.svg" alt="" className="h-9 w-9 shrink-0 rounded-xl" />
-          <div className="min-w-0">
-            <p className="truncate text-sm font-bold leading-tight">{APP_NAME}</p>
-            <p className="truncate text-xs text-muted-foreground">
-              {branding?.companyName && branding.companyName !== APP_NAME
-                ? branding.companyName
-                : "Real Estate CRM"}
-            </p>
+        <div className="flex h-28 items-center gap-2 border-b px-3">
+          <div className="flex h-24 min-w-0 flex-1 items-center justify-center rounded-xl bg-white px-3 py-1.5">
+            <img src="/logo.png" alt={APP_NAME} className="h-full w-auto max-w-full object-contain" />
           </div>
           <button
             className="ml-auto cursor-pointer rounded-lg p-1.5 text-muted-foreground hover:bg-muted lg:hidden"

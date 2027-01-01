@@ -10,13 +10,13 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: "autoUpdate",
-      includeAssets: ["favicon.svg", "apple-touch-icon.png", "push-sw.js"],
+      includeAssets: ["favicon.ico", "favicon-32x32.png", "favicon-96x96.png", "apple-touch-icon.png", "logo.png", "push-sw.js"],
       manifest: {
         name: APP_NAME,
         short_name: APP_NAME.length <= 12 ? APP_NAME : "VP Hub CRM",
         description: "Vrindavan Property Hub CRM — leads, properties, pipeline, site visits, reports",
         theme_color: "#8b1e3f",
-        background_color: "#1a0d11",
+        background_color: "#ffffff",
         display: "standalone",
         orientation: "portrait",
         start_url: "/",

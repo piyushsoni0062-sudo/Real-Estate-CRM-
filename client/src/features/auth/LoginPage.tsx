@@ -57,8 +57,10 @@ export default function LoginPage() {
         className="w-full max-w-md"
       >
         <div className="mb-8 flex flex-col items-center text-center">
-          <img src="/favicon.svg" alt="" className="mb-3 h-16 w-16 rounded-2xl shadow-card" />
-          <h1 className="text-2xl font-bold tracking-tight">{APP_NAME}</h1>
+          <div className="mb-3 rounded-2xl bg-white px-6 py-4 shadow-card">
+            <img src="/logo.png" alt={APP_NAME} className="h-auto w-60 sm:w-72" />
+          </div>
+          <h1 className="sr-only">{APP_NAME}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Braj real estate CRM — leads, site visits, bookings and sales
           </p>
