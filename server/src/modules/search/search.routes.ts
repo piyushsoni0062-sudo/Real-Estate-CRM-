@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../../lib/prisma";
+import { scopedLeadWhere } from "../../utils/leadScope";
 import { hasPermission, requireAuth } from "../../middleware/auth";
 import { validate } from "../../middleware/validate";
 import { asyncHandler } from "../../middleware/error";
@@ -20,10 +21,10 @@ router.get(
     const [leads, customers, properties, users] = await Promise.all([
       hasPermission(user, "leads", "view")
         ? prisma.lead.findMany({
-            where: {
+            where: scopedLeadWhere(user, {
               deletedAt: null,
               OR: [{ name: contains }, { mobile: { contains: q } }, { email: contains }],
-            },
+            }),
             select: { id: true, name: true, mobile: true, status: { select: { name: true, color: true } } },
             take: 5,
           })

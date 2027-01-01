@@ -1,7 +1,8 @@
 import { Router } from "express";
 import { prisma } from "../../lib/prisma";
-import { requireAuth, requirePermission } from "../../middleware/auth";
+import { hasPermission, requireAuth, requirePermission } from "../../middleware/auth";
 import { asyncHandler } from "../../middleware/error";
+import { canViewAllLeads, leadScope } from "../../utils/leadScope";
 
 const router = Router();
 router.use(requireAuth, requirePermission("dashboard", "view"));
@@ -17,8 +18,15 @@ function startOfToday(): Date {
 // ---- GET /api/dashboard — all dashboard cards, charts and lists in one call ----
 router.get(
   "/",
-  asyncHandler(async (_req, res) => {
+  asyncHandler(async (req, res) => {
     const today = startOfToday();
+    // Sales staff see their own numbers only; view-all roles see the whole company.
+    // Roles without lead access (e.g. Accountant) keep the company-wide figures.
+    const all = canViewAllLeads(req.user!) || !hasPermission(req.user!, "leads", "view");
+    const me = req.user!.id;
+    const L = leadScope(req.user!);
+    const mine = all ? {} : { assignedToId: me };
+    const myLead = all ? {} : { lead: L };
     const tomorrow = new Date(today.getTime() + 24 * 60 * 60 * 1000);
     const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
     const sixMonthsAgo = new Date(today.getFullYear(), today.getMonth() - 5, 1);
@@ -45,41 +53,43 @@ router.get(
       employeePerformance,
       propertyPerformance,
     ] = await Promise.all([
-      prisma.lead.count({ where: { deletedAt: null, createdAt: { gte: today } } }),
+      prisma.lead.count({ where: { ...L, deletedAt: null, createdAt: { gte: today } } }),
       prisma.lead.count({
-        where: { deletedAt: null, status: { order: 0 } },
+        where: { ...L, deletedAt: null, status: { order: 0 } },
       }),
-      prisma.followUp.count({ where: { status: "PENDING" } }),
+      prisma.followUp.count({ where: { ...mine, status: "PENDING" } }),
       prisma.siteVisit.count({
-        where: { scheduledAt: { gte: today, lt: tomorrow }, status: { not: "CANCELLED" } },
+        where: { ...mine, scheduledAt: { gte: today, lt: tomorrow }, status: { not: "CANCELLED" } },
       }),
       prisma.booking.count({
-        where: { bookingDate: { gte: startOfMonth }, status: { not: "CANCELLED" } },
+        where: { ...myLead, bookingDate: { gte: startOfMonth }, status: { not: "CANCELLED" } },
       }),
       prisma.booking.aggregate({
         _sum: { amount: true },
         where: {
+          ...myLead,
           bookingDate: { gte: startOfMonth },
           status: { in: ["CONFIRMED", "COMPLETED"] },
         },
       }),
       prisma.task.count({
-        where: { deletedAt: null, status: { in: ["TODO", "IN_PROGRESS"] } },
+        where: { ...mine, deletedAt: null, status: { in: ["TODO", "IN_PROGRESS"] } },
       }),
       prisma.attendance.count({
         where: { date: todayUtc, status: { in: ["PRESENT", "LATE", "HALF_DAY"] } },
       }),
       prisma.lead.groupBy({
         by: ["sourceId"],
-        where: { deletedAt: null },
+        where: { ...L, deletedAt: null },
         _count: true,
       }),
       prisma.lead.groupBy({
         by: ["stageId"],
-        where: { deletedAt: null, stageId: { not: null } },
+        where: { ...L, deletedAt: null, stageId: { not: null } },
         _count: true,
       }),
       prisma.booking.findMany({
+        where: myLead,
         take: 5,
         orderBy: { createdAt: "desc" },
         include: {
@@ -88,7 +98,7 @@ router.get(
         },
       }),
       prisma.followUp.findMany({
-        where: { status: "PENDING", dueAt: { gte: today } },
+        where: { ...mine, status: "PENDING", dueAt: { gte: today } },
         take: 6,
         orderBy: { dueAt: "asc" },
         include: {
@@ -98,6 +108,7 @@ router.get(
       }),
       prisma.task.findMany({
         where: {
+          ...mine,
           deletedAt: null,
           status: { in: ["TODO", "IN_PROGRESS"] },
           dueAt: { gte: today, lt: tomorrow },
@@ -107,6 +118,7 @@ router.get(
         include: { assignedTo: { select: { name: true } } },
       }),
       prisma.leadActivity.findMany({
+        where: myLead,
         take: 8,
         orderBy: { createdAt: "desc" },
         include: {
@@ -115,11 +127,11 @@ router.get(
         },
       }),
       prisma.booking.findMany({
-        where: { bookingDate: { gte: sixMonthsAgo }, status: { in: ["CONFIRMED", "COMPLETED"] } },
+        where: { ...myLead, bookingDate: { gte: sixMonthsAgo }, status: { in: ["CONFIRMED", "COMPLETED"] } },
         select: { bookingDate: true, amount: true },
       }),
       prisma.user.findMany({
-        where: { deletedAt: null, isActive: true },
+        where: { deletedAt: null, isActive: true, ...(!all && { id: me }) },
         select: {
           id: true, name: true, salesTarget: true,
           _count: { select: { leadsAssigned: { where: { deletedAt: null } } } },

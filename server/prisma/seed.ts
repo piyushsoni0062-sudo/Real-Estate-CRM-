@@ -11,6 +11,8 @@ const RESOURCES = [
   "integrations", "files", "notifications",
 ];
 const ACTIONS = ["view", "create", "update", "delete", "manage", "import", "export"];
+/** Extra per-resource actions: leads:view_all lets a role see every lead, not only its own. */
+const EXTRA_PERMISSIONS = [{ resource: "leads", action: "view_all" }];
 
 const ROLE_GRANTS: Record<string, string[] | "ALL"> = {
   "Super Admin": "ALL",
@@ -24,7 +26,7 @@ const ROLE_GRANTS: Record<string, string[] | "ALL"> = {
   ],
   Manager: [
     "dashboard:view",
-    "leads:view", "leads:create", "leads:update", "leads:export",
+    "leads:view", "leads:view_all", "leads:create", "leads:update", "leads:export",
     "properties:view", "properties:create", "properties:update",
     "customers:view", "customers:create", "customers:update",
     "siteVisits:manage", "bookings:view", "bookings:create", "bookings:update",
@@ -47,7 +49,7 @@ const ROLE_GRANTS: Record<string, string[] | "ALL"> = {
   ],
   Marketing: [
     "dashboard:view",
-    "leads:view", "leads:create", "leads:import", "leads:export",
+    "leads:view", "leads:view_all", "leads:create", "leads:import", "leads:export",
     "properties:view", "reports:view", "integrations:view", "integrations:update",
     "notifications:view",
   ],
@@ -57,7 +59,7 @@ const ROLE_GRANTS: Record<string, string[] | "ALL"> = {
     "reports:view", "notifications:view",
   ],
   Viewer: [
-    "dashboard:view", "leads:view", "properties:view", "customers:view",
+    "dashboard:view", "leads:view", "leads:view_all", "properties:view", "customers:view",
     "siteVisits:view", "bookings:view", "tasks:view", "reports:view",
     "notifications:view",
   ],
@@ -142,6 +144,13 @@ async function main() {
         update: {},
       });
     }
+  }
+  for (const { resource, action } of EXTRA_PERMISSIONS) {
+    await prisma.permission.upsert({
+      where: { resource_action: { resource, action } },
+      create: { resource, action },
+      update: {},
+    });
   }
   const allPermissions = await prisma.permission.findMany();
   const permId = new Map(allPermissions.map((p) => [`${p.resource}:${p.action}`, p.id]));

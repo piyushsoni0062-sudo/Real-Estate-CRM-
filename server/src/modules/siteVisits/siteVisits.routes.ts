@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../lib/prisma";
+import { assertLeadAccess, canViewAllLeads, leadScope } from "../../utils/leadScope";
 import { requireAuth, requirePermission } from "../../middleware/auth";
 import { validate } from "../../middleware/validate";
 import { ApiError, asyncHandler } from "../../middleware/error";
@@ -9,7 +10,22 @@ import { buildOrderBy, paginated, paginationQuery, toSkipTake } from "../../util
 import { logAudit, notify } from "../../utils/audit";
 
 const router = Router();
+
+/** Restricted users see visits assigned to them or for leads they can see. */
+function visitScope(user: NonNullable<Express.Request["user"]>): Prisma.SiteVisitWhereInput {
+  if (canViewAllLeads(user)) return {};
+  return { OR: [{ assignedToId: user.id }, { lead: leadScope(user) }] };
+}
 router.use(requireAuth);
+router.param("id", async (req, _res, next, id: string) => {
+  try {
+    const ok = await prisma.siteVisit.count({ where: { id, ...visitScope(req.user!) } });
+    if (!ok) throw ApiError.notFound("Site visit not found");
+    next();
+  } catch (err) {
+    next(err);
+  }
+});
 
 const visitBody = z.object({
   leadId: z.string().min(1, "Lead is required"),
@@ -47,6 +63,7 @@ router.get(
       to?: Date;
     };
     const where: Prisma.SiteVisitWhereInput = {
+      ...visitScope(req.user!),
       ...(q.status && { status: q.status }),
       ...(q.assignedToId && { assignedToId: q.assignedToId }),
       ...(q.from || q.to
@@ -79,6 +96,7 @@ router.post(
   requirePermission("siteVisits", "create"),
   validate({ body: visitBody }),
   asyncHandler(async (req, res) => {
+    await assertLeadAccess(req.user!, req.body.leadId);
     const visit = await prisma.siteVisit.create({
       data: { ...req.body, createdById: req.user!.id },
       include,

@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../../lib/prisma";
+import { assertLeadAccess } from "../../utils/leadScope";
 import { requireAuth, requirePermission } from "../../middleware/auth";
 import { validate } from "../../middleware/validate";
 import { ApiError, asyncHandler } from "../../middleware/error";
@@ -27,8 +28,9 @@ router.post(
   }),
   asyncHandler(async (req, res) => {
     if (!req.file) throw ApiError.badRequest("No file provided (field name: file)");
-    const stored = await storeFile(req.file);
     const { leadId, title, ...attach } = req.body as Record<string, string | undefined>;
+    if (leadId) await assertLeadAccess(req.user!, leadId);
+    const stored = await storeFile(req.file);
 
     const file = await prisma.fileUpload.create({
       data: {

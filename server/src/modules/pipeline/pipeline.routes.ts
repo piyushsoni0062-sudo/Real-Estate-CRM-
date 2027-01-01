@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../../lib/prisma";
+import { scopedLeadWhere } from "../../utils/leadScope";
 import { requireAuth, requirePermission } from "../../middleware/auth";
 import { validate } from "../../middleware/validate";
 import { ApiError, asyncHandler } from "../../middleware/error";
@@ -13,12 +14,12 @@ router.use(requireAuth);
 router.get(
   "/",
   requirePermission("leads", "view"),
-  asyncHandler(async (_req, res) => {
+  asyncHandler(async (req, res) => {
     const stages = await prisma.pipelineStage.findMany({
       orderBy: { order: "asc" },
       include: {
         leads: {
-          where: { deletedAt: null },
+          where: scopedLeadWhere(req.user!, { deletedAt: null }),
           orderBy: { updatedAt: "desc" },
           take: 100,
           select: {
@@ -48,7 +49,7 @@ router.post(
   asyncHandler(async (req, res) => {
     const [lead, stage] = await Promise.all([
       prisma.lead.findFirst({
-        where: { id: req.body.leadId, deletedAt: null },
+        where: scopedLeadWhere(req.user!, { id: req.body.leadId, deletedAt: null }),
         include: { stage: true },
       }),
       prisma.pipelineStage.findUnique({ where: { id: req.body.stageId } }),

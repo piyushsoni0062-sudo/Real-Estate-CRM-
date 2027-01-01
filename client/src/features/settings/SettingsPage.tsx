@@ -685,7 +685,7 @@ function RolesTab() {
                 <tr className="border-b text-left text-muted-foreground">
                   <th className="py-2 pr-4 font-semibold">Resource</th>
                   {actions.map((a) => (
-                    <th key={a} className="px-2 py-2 text-center font-semibold capitalize">{a}</th>
+                    <th key={a} className="px-2 py-2 text-center font-semibold capitalize" title={a === "view_all" ? "See every lead (otherwise only leads assigned to / created by the user)" : undefined}>{a.replace("_", " ")}</th>
                   ))}
                 </tr>
               </thead>

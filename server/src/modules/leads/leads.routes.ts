@@ -6,10 +6,13 @@ import { hasPermission, requireAuth, requirePermission } from "../../middleware/
 import { validate } from "../../middleware/validate";
 import { ApiError, asyncHandler } from "../../middleware/error";
 import { buildOrderBy, paginated, paginationQuery, toSkipTake } from "../../utils/pagination";
+import { leadIdParam, scopedLeadWhere } from "../../utils/leadScope";
 import { logAudit, notify, notifyRoles, LEAD_ALERT_ROLES } from "../../utils/audit";
 
 const router = Router();
 router.use(requireAuth);
+// Sales staff only reach leads assigned to / created by them (see utils/leadScope).
+router.param("id", leadIdParam);
 
 const mobileSchema = z.string().regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit mobile number");
 
@@ -125,7 +128,7 @@ router.get(
   validate({ query: listQuery }),
   asyncHandler(async (req, res) => {
     const q = req.query as unknown as z.infer<typeof listQuery>;
-    const where = listWhere(q);
+    const where = scopedLeadWhere(req.user!, listWhere(q));
     const [items, total] = await Promise.all([
       prisma.lead.findMany({
         where,
@@ -147,7 +150,7 @@ router.get(
   asyncHandler(async (req, res) => {
     const q = req.query as unknown as z.infer<typeof listQuery>;
     const leads = await prisma.lead.findMany({
-      where: listWhere(q),
+      where: scopedLeadWhere(req.user!, listWhere(q)),
       include,
       orderBy: { createdAt: "desc" },
       take: 5000,
@@ -324,7 +327,15 @@ router.post(
     }),
   }),
   asyncHandler(async (req, res) => {
-    const { ids, action, assignedToId, statusId, stageId } = req.body;
+    const { action, assignedToId, statusId, stageId } = req.body;
+    // Only leads this user may see are touched (others are silently ignored).
+    const ids: string[] = (
+      await prisma.lead.findMany({
+        where: scopedLeadWhere(req.user!, { id: { in: req.body.ids }, deletedAt: null }),
+        select: { id: true },
+      })
+    ).map((l) => l.id);
+    if (!ids.length) throw ApiError.notFound("No matching leads");
     const where = { id: { in: ids }, deletedAt: null };
     if (action === "delete" && !hasPermission(req.user!, "leads", "delete")) {
       throw ApiError.forbidden("Requires permission leads:delete");
