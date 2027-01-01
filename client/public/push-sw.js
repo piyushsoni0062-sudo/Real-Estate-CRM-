@@ -28,10 +28,17 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const d = event.notification.data || {};
-  const url =
-    event.action === "call" && d.call
-      ? "tel:" + String(d.call).replace(/[^0-9+]/g, "")
-      : new URL(d.link || "/", self.location.origin).href;
+  // "Call now" opens the lead with ?call=1 so the app times the call and asks
+  // for the outcome afterwards. Without a lead link, fall back to the dialer.
+  let url;
+  if (event.action === "call" && d.call) {
+    const link = d.link && d.link.startsWith("/leads/") ? d.link : null;
+    url = link
+      ? new URL(link + (link.includes("?") ? "&" : "?") + "call=1", self.location.origin).href
+      : "tel:" + String(d.call).replace(/[^0-9+]/g, "");
+  } else {
+    url = new URL(d.link || "/", self.location.origin).href;
+  }
   event.waitUntil(
     (async () => {
       if (url.startsWith("tel:")) return self.clients.openWindow(url);

@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
-import { Download, Filter, Plus, Search, Upload, UsersRound, X } from "lucide-react";
+import { Download, Filter, Phone, Plus, Search, Upload, UsersRound, X } from "lucide-react";
 import * as XLSX from "xlsx";
 import { api, ApiResponse, errorMessage, Paginated } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -20,6 +20,7 @@ import {
   Select,
 } from "@/components/ui/primitives";
 import { QuickAddLead } from "./QuickAddLead";
+import { startTrackedCall } from "./CallTracker";
 import type { Lead } from "@/lib/types";
 
 interface Filters {
@@ -166,9 +167,23 @@ export default function LeadsPage() {
       header: "Lead",
       sortable: true,
       render: (l) => (
-        <div>
-          <p className="font-medium">{l.name}</p>
-          <p className="text-xs text-muted-foreground">{l.mobile}</p>
+        <div className="flex items-center gap-2">
+          <div className="min-w-0">
+            <p className="font-medium">{l.name}</p>
+            <p className="text-xs text-muted-foreground">{l.mobile}</p>
+          </div>
+          <button
+            type="button"
+            aria-label={`Call ${l.name}`}
+            title="Call (time & result CRM me save hoga)"
+            className="ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-success/10 text-success hover:bg-success/20"
+            onClick={(e) => {
+              e.stopPropagation();
+              startTrackedCall(l);
+            }}
+          >
+            <Phone className="h-4 w-4" />
+          </button>
         </div>
       ),
     },

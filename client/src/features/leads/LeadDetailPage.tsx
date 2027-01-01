@@ -1,6 +1,6 @@
 import { APP_NAME } from "@/lib/branding";
 import { useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -37,6 +37,7 @@ import {
   Textarea,
 } from "@/components/ui/primitives";
 import { LeadForm, toPayload } from "./LeadForm";
+import { startTrackedCall } from "./CallTracker";
 import { useUsersList } from "@/lib/lookups";
 import type { LeadDetail } from "@/lib/types";
 
@@ -64,6 +65,13 @@ export default function LeadDetailPage() {
   const [fu, setFu] = useState({ dueAt: "", repeat: "NONE", notes: "", assignedToId: "" });
   const [bookingOpen, setBookingOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  // Opened from a notification's "Call now" action: ask before dialling (needs a tap)
+  const [searchParams, setSearchParams] = useSearchParams();
+  const callPrompt = searchParams.get("call") === "1";
+  const dismissCallPrompt = () => {
+    searchParams.delete("call");
+    setSearchParams(searchParams, { replace: true });
+  };
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["lead", id] });
@@ -159,7 +167,9 @@ export default function LeadDetailPage() {
   const launchInteraction = (type: "CALL" | "WHATSAPP" | "EMAIL") => {
     if (!lead) return;
     if (type === "CALL") {
-      window.open(`tel:+91${lead.mobile}`, "_self");
+      // Times the call and asks for the outcome when the user comes back (CallTracker)
+      startTrackedCall(lead);
+      return;
     } else if (type === "WHATSAPP") {
       const text = `Namaste ${lead.name} ji! ${user?.name ?? "Hum"} from ${APP_NAME} — aapki property enquiry ke regarding baat karni thi.`;
       window.open(
@@ -614,6 +624,26 @@ export default function LeadDetailPage() {
               Log
             </Button>
           </div>
+        </div>
+      </Dialog>
+
+      <Dialog
+        open={callPrompt}
+        onClose={dismissCallPrompt}
+        title={`Call ${lead.name}?`}
+        description={`+91 ${lead.mobile} — call time aur result CRM me save hoga`}
+      >
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={dismissCallPrompt}>Baad me</Button>
+          <Button
+            variant="success"
+            onClick={() => {
+              dismissCallPrompt();
+              startTrackedCall(lead);
+            }}
+          >
+            <Phone className="h-4 w-4" /> Call now
+          </Button>
         </div>
       </Dialog>
 

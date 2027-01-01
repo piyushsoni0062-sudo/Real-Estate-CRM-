@@ -29,6 +29,7 @@ import { useAuth } from "@/lib/auth";
 import { APP_NAME } from "@/lib/branding";
 import { PushBanner } from "@/features/notifications/PushControls";
 import { syncPushSubscription } from "@/lib/push";
+import { CallOutcomeDialog } from "@/features/leads/CallTracker";
 import { cn, timeAgo } from "@/lib/utils";
 import { Avatar, Badge, Dropdown, DropdownItem } from "@/components/ui/primitives";
 import type { Notification, FollowUp } from "@/lib/types";
@@ -381,6 +382,7 @@ export default function AppLayout() {
 
       <QuickAddLead open={quickAddOpen} onClose={() => setQuickAddOpen(false)} />
       <GlobalSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
+      <CallOutcomeDialog />
     </div>
   );
 }

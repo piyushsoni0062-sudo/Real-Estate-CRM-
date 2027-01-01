@@ -526,11 +526,24 @@ router.post(
     body: z.object({
       type: z.enum(["CALL", "WHATSAPP", "EMAIL"]),
       title: z.string().min(1).max(200),
-      description: z.string().max(2000).optional(),
+      description: z.string().max(5000).optional(),
+      // Tracked calls (from the CRM's Call button)
+      durationSec: z.coerce.number().int().min(0).max(6 * 3600).optional(),
+      outcome: z
+        .enum(["CONNECTED", "NOT_ANSWERED", "BUSY", "SWITCHED_OFF", "WRONG_NUMBER", "CALL_BACK"])
+        .optional(),
+      ai: z.record(z.unknown()).optional(),
     }),
   }),
   asyncHandler(async (req, res) => {
-    await addActivity(req.params.id, req.user!.id, req.body.type, req.body.title, req.body.description);
+    const { type, title, description, durationSec, outcome, ai } = req.body;
+    const meta =
+      durationSec !== undefined || outcome || ai
+        ? { durationSec, outcome, ai, tracked: durationSec !== undefined }
+        : undefined;
+    await addActivity(req.params.id, req.user!.id, type, title, description, meta);
+    // Touch updatedAt so the lead shows as recently worked on
+    await prisma.lead.update({ where: { id: req.params.id }, data: {} }).catch(() => undefined);
     res.status(201).json({ success: true, message: "Interaction logged" });
   })
 );
