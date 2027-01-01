@@ -15,7 +15,7 @@ const fmt = (d: Date) =>
  * (or the in-process timer and the cron endpoint) never send it twice.
  */
 export async function runReminders(now = new Date()) {
-  const result = { followUps: 0, siteVisits: 0, tasks: 0 };
+  const result = { followUps: 0, siteVisits: 0, tasks: 0, brokerFollowUps: 0 };
   const oldest = new Date(now.getTime() - 24 * 60 * MIN);
 
   const followUps = await prisma.followUp.findMany({
@@ -83,6 +83,23 @@ export async function runReminders(now = new Date()) {
     });
     result.tasks++;
   }
+  const brokerFollowUps = await prisma.brokerFollowUp.findMany({
+    where: { status: "PENDING", remindedAt: null, dueAt: { lte: new Date(now.getTime() + 10 * MIN), gte: oldest } },
+    include: { broker: { select: { id: true, name: true, mobile: true, deletedAt: true } } },
+    take: 100,
+  });
+  for (const f of brokerFollowUps) {
+    const claimed = await prisma.brokerFollowUp.updateMany({ where: { id: f.id, remindedAt: null }, data: { remindedAt: now } });
+    if (!claimed.count || f.broker.deletedAt) continue;
+    notify(f.assignedToId, {
+      title: f.dueAt < now ? `Broker follow-up overdue: ${f.broker.name}` : `Broker follow-up at ${fmt(f.dueAt)}: ${f.broker.name}`,
+      body: [f.broker.mobile, f.note].filter(Boolean).join(" · "),
+      type: "FOLLOWUP_DUE",
+      link: `/brokers?open=${f.broker.id}`,
+      call: f.broker.mobile,
+    });
+    result.brokerFollowUps++;
+  }
   return result;
 }
 
@@ -97,7 +114,7 @@ export function startReminderTimer() {
     running = true;
     try {
       const r = await runReminders();
-      if (r.followUps || r.siteVisits || r.tasks) console.log("🔔 Reminders sent:", JSON.stringify(r));
+      if (r.followUps || r.siteVisits || r.tasks || r.brokerFollowUps) console.log("🔔 Reminders sent:", JSON.stringify(r));
     } catch (err) {
       console.error("Reminder run failed:", err instanceof Error ? err.message : err);
     } finally {

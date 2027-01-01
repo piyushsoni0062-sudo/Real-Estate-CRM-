@@ -6,7 +6,7 @@ import { AlertTriangle } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiResponse } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { useLeadSources, useLeadStatuses, useProjectsList, useUsersList } from "@/lib/lookups";
+import { useBrokersList, useLeadSources, useLeadStatuses, useProjectsList, useUsersList } from "@/lib/lookups";
 import { Button, FieldError, Input, Label, Select, Textarea } from "@/components/ui/primitives";
 import { CreatableSelect } from "@/components/ui/creatable-select";
 import type { Lead, Option, Project } from "@/lib/types";
@@ -24,6 +24,7 @@ export const leadSchema = z.object({
   sourceId: z.string().optional(),
   assignedToId: z.string().optional(),
   projectId: z.string().optional(),
+  brokerId: z.string().optional(),
 });
 export type LeadFormValues = z.infer<typeof leadSchema>;
 
@@ -43,6 +44,7 @@ export function toPayload(values: LeadFormValues) {
     sourceId: values.sourceId || undefined,
     assignedToId: values.assignedToId || null,
     projectId: values.projectId || null,
+    brokerId: values.brokerId || null,
   };
 }
 
@@ -61,6 +63,7 @@ export function LeadForm({
   const { data: sources } = useLeadSources();
   const { data: users } = useUsersList();
   const { data: projects } = useProjectsList();
+  const { data: brokers } = useBrokersList();
   const { can } = useAuth();
   const queryClient = useQueryClient();
   const [duplicate, setDuplicate] = useState<{ id: string; name: string } | null>(null);
@@ -86,8 +89,19 @@ export function LeadForm({
       sourceId: initial?.sourceId ?? "",
       assignedToId: initial?.assignedToId ?? "",
       projectId: initial?.projectId ?? "",
+      brokerId: initial?.brokerId ?? "",
     },
   });
+
+  // Preselect the broker (and the "Broker" source) once the option lists have loaded:
+  // a <select> drops a value it has no option for yet.
+  const initialBroker = initial?.brokerId;
+  useEffect(() => {
+    if (!initialBroker || !brokers?.some((b) => b.id === initialBroker)) return;
+    setValue("brokerId", initialBroker);
+    const src = sources?.find((s) => s.name.toLowerCase() === "broker");
+    if (src && !initial?.sourceId) setValue("sourceId", src.id);
+  }, [initialBroker, brokers, sources, setValue, initial?.sourceId]);
 
   // Inline "add new" creators for the dropdowns below.
   const createStatus = async (name: string, color?: string) => {
@@ -216,7 +230,28 @@ export function LeadForm({
             onCreate={createSource}
           />
         </div>
-        <div className="sm:col-span-2">
+        <div>
+          <Label htmlFor="lead-broker">Via Broker</Label>
+          <Select
+            id="lead-broker"
+            {...register("brokerId", {
+              onChange: (e) => {
+                // A lead that comes through a broker gets the "Broker" source.
+                const src = sources?.find((s) => s.name.toLowerCase() === "broker");
+                if (e.target.value && src) setValue("sourceId", src.id, { shouldDirty: true });
+              },
+            })}
+          >
+            <option value="">Direct (no broker)</option>
+            {brokers?.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+                {b.firmName ? ` — ${b.firmName}` : ""}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div>
           <Label htmlFor="lead-assignee">Assign To</Label>
           <Select id="lead-assignee" {...register("assignedToId")}>
             <option value="">Unassigned</option>

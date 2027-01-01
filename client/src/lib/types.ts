@@ -54,6 +54,8 @@ export interface Lead {
   assignedToId: string | null;
   project: { id: string; name: string } | null;
   projectId: string | null;
+  brokerId?: string | null;
+  broker?: { id: string; name: string; firmName: string | null; mobile: string } | null;
   createdAt: string;
   updatedAt: string;
 }

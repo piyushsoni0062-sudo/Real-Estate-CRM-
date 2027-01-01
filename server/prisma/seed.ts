@@ -93,6 +93,7 @@ const LEAD_SOURCES = [
   { name: "Housing", color: "#7B2CBF" },
   { name: "Referral", color: "#10B981" },
   { name: "Walk-in", color: "#F59E0B" },
+  { name: "Broker", color: "#B45309" },
   { name: "Manual", color: "#64748B" },
 ];
 

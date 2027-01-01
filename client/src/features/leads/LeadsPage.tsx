@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { Download, Filter, Phone, Plus, Search, Upload, UsersRound, X } from "lucide-react";
 import * as XLSX from "xlsx";
@@ -56,7 +56,9 @@ export default function LeadsPage() {
   const [searchInput, setSearchInput] = useState("");
   const [showFilters, setShowFilters] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [addOpen, setAddOpen] = useState(false);
+  const [urlParams, setUrlParams] = useSearchParams();
+  const brokerParam = urlParams.get("broker") ?? undefined;
+  const [addOpen, setAddOpen] = useState(urlParams.get("new") === "1");
   const [bulkAssignOpen, setBulkAssignOpen] = useState(false);
   const [bulkAssignee, setBulkAssignee] = useState("");
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
@@ -383,7 +385,14 @@ export default function LeadsPage() {
         emptyDescription="Try adjusting filters, or add your first lead."
       />
 
-      <QuickAddLead open={addOpen} onClose={() => setAddOpen(false)} />
+      <QuickAddLead
+        open={addOpen}
+        brokerId={brokerParam}
+        onClose={() => {
+          setAddOpen(false);
+          if (urlParams.has("new") || urlParams.has("broker")) setUrlParams({}, { replace: true });
+        }}
+      />
 
       <Dialog
         open={bulkAssignOpen}

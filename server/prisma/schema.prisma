@@ -78,6 +78,11 @@ model User {
   notifications     Notification[]
   pushSubscriptions PushSubscription[]
   expenses          Expense[]          @relation("ExpenseUser")
+  brokersBrought    Broker[]           @relation("BrokerBroughtBy")
+  brokersAssigned   Broker[]           @relation("BrokerAssignee")
+  brokersCreated    Broker[]           @relation("BrokerCreator")
+  brokerActivities  BrokerActivity[]
+  brokerFollowUps   BrokerFollowUp[]   @relation("BrokerFollowUpAssignee")
   expensesReviewed  Expense[]          @relation("ExpenseReviewer")
   auditLogs         AuditLog[]
   uploads           FileUpload[]
@@ -185,6 +190,8 @@ model Lead {
   assignedTo   User?            @relation("LeadAssignee", fields: [assignedToId], references: [id])
   projectId    String?
   project      Project?         @relation(fields: [projectId], references: [id])
+  brokerId     String?
+  broker       Broker?          @relation(fields: [brokerId], references: [id], onDelete: SetNull)
   score        Int              @default(0)
   lostReason   String?          @db.Text
   customFields Json?
@@ -765,4 +772,83 @@ model ExpenseBill {
   createdAt DateTime @default(now())
 
   @@index([expenseId])
+}
+
+// ---------------- Brokers (channel partners) ----------------
+
+// A broker / channel partner: brought in by a team member or came directly.
+model Broker {
+  id             String    @id @default(cuid())
+  name           String    @db.VarChar(120)
+  mobile         String    @db.VarChar(15)
+  altMobile      String?   @db.VarChar(15)
+  email          String?   @db.VarChar(160)
+  firmName       String?   @db.VarChar(160)
+  city           String?   @db.VarChar(80)
+  area           String?   @db.VarChar(160)
+  reraNo         String?   @db.VarChar(60)
+  commission     String?   @db.VarChar(100)
+  // DIRECT | TEAM_MEMBER | REFERRAL | SOCIAL_MEDIA | OTHER
+  source         String    @default("DIRECT") @db.VarChar(30)
+  broughtById    String?
+  broughtBy      User?     @relation("BrokerBroughtBy", fields: [broughtById], references: [id])
+  assignedToId   String?
+  assignedTo     User?     @relation("BrokerAssignee", fields: [assignedToId], references: [id])
+  // NEW | CONTACTED | MEETING_DONE | INTERESTED | ACTIVE | INACTIVE | NOT_INTERESTED
+  status         String    @default("NEW") @db.VarChar(30)
+  dealsIn        String?   @db.VarChar(300)
+  notes          String?   @db.Text
+  lastContactAt  DateTime?
+  nextFollowUpAt DateTime?
+  createdById    String?
+  createdBy      User?     @relation("BrokerCreator", fields: [createdById], references: [id])
+  deletedAt      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  leads      Lead[]
+  activities BrokerActivity[]
+  followUps  BrokerFollowUp[]
+
+  @@index([mobile])
+  @@index([status])
+  @@index([assignedToId])
+  @@index([broughtById])
+}
+
+model BrokerActivity {
+  id        String   @id @default(cuid())
+  brokerId  String
+  broker    Broker   @relation(fields: [brokerId], references: [id], onDelete: Cascade)
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+  // CREATED | NOTE | CALL | MEETING | STATUS | FOLLOWUP | LEAD | ASSIGNED
+  type      String   @db.VarChar(30)
+  title     String   @db.VarChar(300)
+  body      String?  @db.Text
+  createdAt DateTime @default(now())
+
+  @@index([brokerId, createdAt])
+}
+
+model BrokerFollowUp {
+  id           String    @id @default(cuid())
+  brokerId     String
+  broker       Broker    @relation(fields: [brokerId], references: [id], onDelete: Cascade)
+  assignedToId String
+  assignedTo   User      @relation("BrokerFollowUpAssignee", fields: [assignedToId], references: [id])
+  dueAt        DateTime
+  note         String?   @db.Text
+  // PENDING | DONE | CANCELLED
+  status       String    @default("PENDING") @db.VarChar(20)
+  outcome      String?   @db.Text
+  doneAt       DateTime?
+  remindedAt   DateTime?
+  createdById  String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([brokerId])
+  @@index([status, dueAt])
+  @@index([assignedToId, status])
 }

@@ -31,6 +31,7 @@ import webhookRoutes from "./modules/webhooks/webhooks.routes";
 import pushRoutes from "./modules/push/push.routes";
 import aiRoutes from "./modules/ai/ai.routes";
 import expenseRoutes from "./modules/expenses/expenses.routes";
+import brokerRoutes from "./modules/brokers/brokers.routes";
 
 export function createApp() {
   const app = express();
@@ -113,6 +114,7 @@ export function createApp() {
   app.use("/api/webhooks", webhookRoutes);
   app.use("/api/ai", aiRoutes);
   app.use("/api/expenses", expenseRoutes);
+  app.use("/api/brokers", brokerRoutes);
   app.use("/api/push", pushRoutes);
 
   // Single-server deploy (e.g. Hostinger Node.js hosting): serve the built React

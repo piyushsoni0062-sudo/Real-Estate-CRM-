@@ -32,6 +32,17 @@ export function usePipelineStages() {
   });
 }
 
+/** Brokers for the lead form's "via broker" picker. */
+export function useBrokersList() {
+  return useQuery({
+    queryKey: ["broker-lookup"],
+    queryFn: async () =>
+      (await api.get<ApiResponse<Array<{ id: string; name: string; firmName: string | null; mobile: string }>>>("/brokers/lookup"))
+        .data.data,
+    staleTime: 60_000,
+  });
+}
+
 /** Active users for assignee pickers (works for every role, not only users:view). */
 export function useUsersList() {
   return useQuery({

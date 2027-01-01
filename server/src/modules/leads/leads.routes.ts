@@ -42,6 +42,7 @@ const leadBody = z.object({
   stageId: z.string().optional().nullable(),
   assignedToId: z.string().optional().nullable(),
   projectId: z.string().optional().nullable(),
+  brokerId: z.string().optional().nullable(),
   lostReason: z.string().max(500).optional().nullable(),
   customFields: z.record(z.unknown()).optional().nullable(),
 });
@@ -52,10 +53,18 @@ const listQuery = paginationQuery.extend({
   stageId: z.string().optional(),
   assignedToId: z.string().optional(),
   projectId: z.string().optional(),
+  brokerId: z.string().optional(),
   city: z.string().optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
 });
+
+/** Notes on the broker's timeline that a lead came through them. */
+async function logBrokerLead(brokerId: string, userId: string, leadName: string) {
+  await prisma.brokerActivity
+    .create({ data: { brokerId, userId, type: "LEAD", title: `Lead aayi: ${leadName}` } })
+    .catch(() => undefined);
+}
 
 const include = {
   status: true,
@@ -63,6 +72,7 @@ const include = {
   stage: true,
   assignedTo: { select: { id: true, name: true, avatarUrl: true } },
   project: { select: { id: true, name: true } },
+  broker: { select: { id: true, name: true, firmName: true, mobile: true } },
 } satisfies Prisma.LeadInclude;
 
 function listWhere(q: z.infer<typeof listQuery>): Prisma.LeadWhereInput {
@@ -73,6 +83,7 @@ function listWhere(q: z.infer<typeof listQuery>): Prisma.LeadWhereInput {
     ...(q.stageId && { stageId: q.stageId }),
     ...(q.assignedToId && { assignedToId: q.assignedToId }),
     ...(q.projectId && { projectId: q.projectId }),
+    ...(q.brokerId && { brokerId: q.brokerId }),
     ...(q.city && { city: { contains: q.city } }),
     ...(q.from || q.to
       ? { createdAt: { ...(q.from && { gte: q.from }), ...(q.to && { lte: q.to }) } }
@@ -221,7 +232,8 @@ router.post(
       },
       include,
     });
-    await addActivity(lead.id, req.user!.id, "CREATED", "Lead created");
+    await addActivity(lead.id, req.user!.id, "CREATED", lead.broker ? `Lead created · via broker ${lead.broker.name}` : "Lead created");
+    if (lead.brokerId) await logBrokerLead(lead.brokerId, req.user!.id, lead.name);
     if (lead.assignedToId && lead.assignedToId !== req.user!.id) {
       notify(lead.assignedToId, {
         title: "New lead assigned",
@@ -444,6 +456,7 @@ router.patch(
       include,
     });
 
+    if (body.brokerId && body.brokerId !== before.brokerId) await logBrokerLead(body.brokerId, req.user!.id, lead.name);
     if (body.statusId && body.statusId !== before.statusId) {
       await addActivity(
         lead.id, req.user!.id, "STATUS_CHANGE",

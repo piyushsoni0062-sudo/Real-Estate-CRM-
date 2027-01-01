@@ -300,6 +300,16 @@ export default function LeadDetailPage() {
               <dt className="text-xs font-semibold uppercase text-muted-foreground">Project</dt>
               <dd className="mt-0.5 font-medium">{lead.project?.name ?? "—"}</dd>
             </div>
+            {lead.broker && (
+              <div>
+                <dt className="text-xs font-semibold uppercase text-muted-foreground">Via Broker</dt>
+                <dd className="mt-0.5 font-medium">
+                  <Link to={`/brokers?open=${lead.broker.id}`} className="text-primary hover:underline">
+                    {lead.broker.name}
+                  </Link>
+                </dd>
+              </div>
+            )}
             <div>
               <dt className="text-xs font-semibold uppercase text-muted-foreground">Assigned To</dt>
               <dd className="mt-0.5 font-medium">{lead.assignedTo?.name ?? "Unassigned"}</dd>
