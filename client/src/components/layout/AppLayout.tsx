@@ -28,6 +28,7 @@ import { api, ApiResponse } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { APP_NAME } from "@/lib/branding";
 import { PushBanner } from "@/features/notifications/PushControls";
+import { IconUpdateBanner } from "@/features/notifications/IconUpdateBanner";
 import { syncPushSubscription } from "@/lib/push";
 import { CallOutcomeDialog } from "@/features/leads/CallTracker";
 import { cn, timeAgo } from "@/lib/utils";
@@ -371,6 +372,7 @@ export default function AppLayout() {
         </header>
 
         <main className="flex-1 p-4 sm:p-6">
+          <IconUpdateBanner />
           <PushBanner />
           <Outlet />
         </main>
