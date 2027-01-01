@@ -92,6 +92,21 @@
 
 /* App feel on phones: no zoom on double-tap or input focus */
 @layer base {
+  /* Fit every screen width: grid/flex children may shrink below their text
+     (long names truncate instead of widening the page), nothing scrolls sideways. */
+  .grid > * {
+    min-width: 0;
+  }
+  select,
+  input,
+  textarea {
+    max-width: 100%;
+  }
+  html,
+  body {
+    overflow-x: clip;
+    max-width: 100%;
+  }
   html {
     touch-action: manipulation; /* disables double-tap zoom, keeps scroll */
     -webkit-text-size-adjust: 100%;
