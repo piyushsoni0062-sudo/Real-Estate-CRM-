@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   Banknote,
   CalendarCheck,
@@ -36,7 +37,9 @@ import {
   PageHeader,
   Skeleton,
   Badge,
+  Dialog,
 } from "@/components/ui/primitives";
+import { useLeadStatuses } from "@/lib/lookups";
 import { useAuth } from "@/lib/auth";
 
 interface DashboardData {
@@ -110,6 +113,28 @@ export default function DashboardPage() {
     queryKey: ["dashboard"],
     queryFn: async () => (await api.get<ApiResponse<DashboardData>>("/dashboard")).data.data,
   });
+  const navigate = useNavigate();
+  const { data: statuses } = useLeadStatuses();
+  const [followUpsOpen, setFollowUpsOpen] = useState(false);
+  // Where each stat card leads when tapped.
+  const newStatusId = statuses?.length
+    ? [...statuses].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))[0].id
+    : "";
+  const cardTarget: Record<string, string | (() => void)> = {
+    todaysLeads: "/leads?created=today",
+    newLeads: newStatusId ? `/leads?status=${newStatusId}` : "/leads",
+    openFollowUps: () => setFollowUpsOpen(true),
+    siteVisitsToday: "/site-visits?day=today",
+    bookings: "/customers",
+    revenue: "/customers",
+    pendingTasks: "/tasks",
+    presentEmployees: "/attendance",
+  };
+  const openCard = (key: string) => {
+    const t = cardTarget[key];
+    if (typeof t === "function") t();
+    else if (t) navigate(t);
+  };
 
   if (isError) {
     return (
@@ -130,7 +155,14 @@ export default function DashboardPage() {
       {/* Stat cards */}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         {cardDefs.map((def) => (
-          <Card key={def.key} className="p-4">
+          <Card
+            key={def.key}
+            role="button"
+            tabIndex={0}
+            onClick={() => openCard(def.key)}
+            onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && openCard(def.key)}
+            className="cursor-pointer p-4 transition hover:border-primary/40 hover:shadow-md active:scale-[0.98]"
+          >
             {isLoading ? (
               <div className="space-y-2">
                 <Skeleton className="h-9 w-9 rounded-xl" />
@@ -153,6 +185,8 @@ export default function DashboardPage() {
           </Card>
         ))}
       </div>
+
+      <FollowUpsDialog open={followUpsOpen} onClose={() => setFollowUpsOpen(false)} />
 
       {/* Charts row 1 */}
       <div className={`mt-6 grid gap-4 ${money ? "lg:grid-cols-3" : "lg:grid-cols-2"}`}>
@@ -496,5 +530,61 @@ function ListSkeleton() {
         <Skeleton key={i} className="h-10 w-full" />
       ))}
     </div>
+  );
+}
+
+type PendingFollowUp = {
+  id: string;
+  dueAt: string;
+  notes: string | null;
+  lead: { id: string; name: string; mobile: string };
+  assignedTo: { name: string } | null;
+};
+
+/** The pending follow-ups counted on the "Open Follow-ups" card, overdue first. */
+function FollowUpsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { data, isLoading } = useQuery({
+    queryKey: ["dashboard-followups"],
+    queryFn: async () =>
+      (await api.get<ApiResponse<PendingFollowUp[]>>("/dashboard/followups")).data.data,
+    enabled: open,
+  });
+  const now = Date.now();
+  return (
+    <Dialog open={open} onClose={onClose} title="Open Follow-ups" description="Pending follow-ups, sabse pehle wale upar">
+      {isLoading ? (
+        <Skeleton className="h-40 w-full" />
+      ) : !data?.length ? (
+        <p className="text-sm text-muted-foreground">Koi pending follow-up nahi.</p>
+      ) : (
+        <ul className="max-h-[60vh] space-y-2 overflow-y-auto">
+          {data.map((f) => {
+            const overdue = new Date(f.dueAt).getTime() < now;
+            return (
+              <li key={f.id}>
+                <Link
+                  to={`/leads/${f.lead.id}`}
+                  onClick={onClose}
+                  className="flex items-start justify-between gap-3 rounded-lg border p-3 text-sm hover:bg-muted"
+                >
+                  <span className="min-w-0">
+                    <span className="block font-medium">{f.lead.name}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {f.lead.mobile}
+                      {f.assignedTo && ` · ${f.assignedTo.name}`}
+                    </span>
+                    {f.notes && <span className="mt-0.5 block truncate text-xs">{f.notes}</span>}
+                  </span>
+                  <span className={`shrink-0 text-right text-xs font-medium ${overdue ? "text-destructive" : "text-muted-foreground"}`}>
+                    {overdue && <span className="block">Overdue</span>}
+                    {formatDateTime(f.dueAt)}
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Dialog>
   );
 }

@@ -10,7 +10,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: "autoUpdate",
-      includeAssets: ["favicon.ico", "favicon-32x32.png", "favicon-96x96.png", "apple-touch-icon.png", "logo.png", "push-sw.js"],
+      includeAssets: ["icons/*", "logo.png", "push-sw.js"],
       manifest: {
         name: APP_NAME,
         short_name: APP_NAME.length <= 12 ? APP_NAME : "VP Hub CRM",
@@ -19,13 +19,15 @@ export default defineConfig({
         background_color: "#ffffff",
         display: "standalone",
         orientation: "portrait",
+        // Same id as before, so installed apps update in place instead of becoming a new app.
+        id: "/",
         start_url: "/",
         scope: "/",
         icons: [
-          { src: "/pwa-192x192.png", sizes: "192x192", type: "image/png" },
-          { src: "/pwa-512x512.png", sizes: "512x512", type: "image/png" },
+          { src: "/icons/pwa-192x192-v2.png", sizes: "192x192", type: "image/png" },
+          { src: "/icons/pwa-512x512-v2.png", sizes: "512x512", type: "image/png", purpose: "any" },
           {
-            src: "/pwa-maskable-512x512.png",
+            src: "/icons/pwa-maskable-512x512-v2.png",
             sizes: "512x512",
             type: "image/png",
             purpose: "maskable",

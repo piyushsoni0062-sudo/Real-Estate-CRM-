@@ -231,4 +231,22 @@ router.get(
   })
 );
 
+// ---- GET /api/dashboard/followups — pending follow-ups behind the "Open Follow-ups" card ----
+router.get(
+  "/followups",
+  asyncHandler(async (req, res) => {
+    const all = canViewAllLeads(req.user!) || !hasPermission(req.user!, "leads", "view");
+    const items = await prisma.followUp.findMany({
+      where: { ...(all ? {} : { assignedToId: req.user!.id }), status: "PENDING", lead: { deletedAt: null } },
+      orderBy: { dueAt: "asc" },
+      take: 200,
+      include: {
+        lead: { select: { id: true, name: true, mobile: true } },
+        assignedTo: { select: { name: true } },
+      },
+    });
+    res.json({ success: true, data: items });
+  })
+);
+
 export default router;

@@ -28,6 +28,7 @@ interface Filters {
   statusId: string;
   sourceId: string;
   assignedToId: string;
+  createdToday: boolean;
   page: number;
   sortBy: string;
   sortOrder: "asc" | "desc";
@@ -38,6 +39,7 @@ const DEFAULT_FILTERS: Filters = {
   statusId: "",
   sourceId: "",
   assignedToId: "",
+  createdToday: false,
   page: 1,
   sortBy: "createdAt",
   sortOrder: "desc",
@@ -52,7 +54,11 @@ export default function LeadsPage() {
   const { data: sources } = useLeadSources();
   const { data: users } = useUsersList();
 
-  const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
+  // The dashboard's cards open this page pre-filtered (?status=<id>, ?created=today).
+  const [filters, setFilters] = useState<Filters>(() => {
+    const q = new URLSearchParams(window.location.search);
+    return { ...DEFAULT_FILTERS, statusId: q.get("status") ?? "", createdToday: q.get("created") === "today" };
+  });
   const [searchInput, setSearchInput] = useState("");
   const [showFilters, setShowFilters] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -73,6 +79,7 @@ export default function LeadsPage() {
       statusId: filters.statusId || undefined,
       sourceId: filters.sourceId || undefined,
       assignedToId: filters.assignedToId || undefined,
+      from: filters.createdToday ? new Date(new Date().setHours(0, 0, 0, 0)).toISOString() : undefined,
       sortBy: filters.sortBy,
       sortOrder: filters.sortOrder,
     }),
@@ -239,7 +246,7 @@ export default function LeadsPage() {
     },
   ];
 
-  const activeFilterCount = [filters.statusId, filters.sourceId, filters.assignedToId].filter(Boolean).length;
+  const activeFilterCount = [filters.statusId, filters.sourceId, filters.assignedToId, filters.createdToday].filter(Boolean).length;
 
   return (
     <div className="animate-fade-in">
@@ -306,6 +313,15 @@ export default function LeadsPage() {
           >
             <X className="h-4 w-4" /> Clear
           </Button>
+        )}
+        {filters.createdToday && (
+          <button
+            type="button"
+            onClick={() => setFilters((f) => ({ ...f, createdToday: false, page: 1 }))}
+            className="flex items-center gap-1 rounded-full border border-primary bg-primary/10 px-3 py-1 text-sm font-medium text-primary"
+          >
+            Aaj ki leads <X className="h-3.5 w-3.5" />
+          </button>
         )}
       </div>
 

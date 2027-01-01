@@ -37,6 +37,8 @@ export default function SiteVisitsPage() {
   const { data: projects } = useProjectsList();
 
   const [page, setPage] = useState(1);
+  // "Site Visits Today" on the dashboard opens this page with ?day=today.
+  const [todayOnly, setTodayOnly] = useState(() => new URLSearchParams(window.location.search).get("day") === "today");
   const [status, setStatus] = useState("");
   const [assignedToId, setAssignedToId] = useState("");
   const [searchInput, setSearchInput] = useState("");
@@ -52,8 +54,12 @@ export default function SiteVisitsPage() {
       status: status || undefined,
       assignedToId: assignedToId || undefined,
       search: search || undefined,
+      ...(todayOnly && {
+        from: new Date(new Date().setHours(0, 0, 0, 0)).toISOString(),
+        to: new Date(new Date().setHours(23, 59, 59, 999)).toISOString(),
+      }),
     }),
-    [page, status, assignedToId, search]
+    [page, status, assignedToId, search, todayOnly]
   );
 
   const { data, isLoading } = useQuery({
@@ -198,6 +204,18 @@ export default function SiteVisitsPage() {
       />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
+        {todayOnly && (
+          <button
+            type="button"
+            onClick={() => {
+              setTodayOnly(false);
+              setPage(1);
+            }}
+            className="flex items-center gap-1 rounded-full border border-primary bg-primary/10 px-3 py-1 text-sm font-medium text-primary"
+          >
+            Aaj ki visits <X className="h-3.5 w-3.5" />
+          </button>
+        )}
         <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
