@@ -33,6 +33,35 @@ const select = {
   department: { select: { id: true, name: true } },
 } satisfies Prisma.UserSelect;
 
+const SUPER_ADMIN = "Super Admin";
+
+/** Only a Super Admin may create, edit, promote to, or manage Super Admin accounts. */
+async function guardSuperAdmin(actorRole: string, targetRoleId?: string | null, targetUserId?: string) {
+  if (actorRole === SUPER_ADMIN) return;
+  if (targetRoleId) {
+    const role = await prisma.role.findUnique({ where: { id: targetRoleId }, select: { name: true } });
+    if (role?.name === SUPER_ADMIN) throw ApiError.forbidden("Only a Super Admin can assign the Super Admin role");
+  }
+  if (targetUserId) {
+    const u = await prisma.user.findUnique({ where: { id: targetUserId }, select: { role: { select: { name: true } } } });
+    if (u?.role.name === SUPER_ADMIN) throw ApiError.forbidden("Only a Super Admin can change a Super Admin account");
+  }
+}
+
+// ---- GET /api/users/lookup — active users (id, name, role) for assignee pickers; any logged-in user ----
+router.get(
+  "/lookup",
+  asyncHandler(async (_req, res) => {
+    const users = await prisma.user.findMany({
+      where: { deletedAt: null, isActive: true },
+      select: { id: true, name: true, mobile: true, designation: true, role: { select: { id: true, name: true } } },
+      orderBy: { name: "asc" },
+      take: 500,
+    });
+    res.json({ success: true, data: users });
+  })
+);
+
 // ---- GET /api/users — list (also powers Team page assignee pickers) ----
 router.get(
   "/",
@@ -121,6 +150,7 @@ router.post(
   validate({ body: userBody }),
   asyncHandler(async (req, res) => {
     const { password, ...rest } = req.body as z.infer<typeof userBody>;
+    await guardSuperAdmin(req.user!.roleName, rest.roleId);
     const user = await prisma.user.create({
       data: { ...rest, passwordHash: await hashPassword(password) },
       select,
@@ -139,6 +169,7 @@ router.patch(
     const before = await prisma.user.findFirst({ where: { id: req.params.id, deletedAt: null } });
     if (!before) throw ApiError.notFound("User not found");
     const { password, ...rest } = req.body as Partial<z.infer<typeof userBody>>;
+    await guardSuperAdmin(req.user!.roleName, rest.roleId, before.id);
     const user = await prisma.user.update({
       where: { id: before.id },
       data: { ...rest, ...(password && { passwordHash: await hashPassword(password) }) },
@@ -177,6 +208,7 @@ router.delete(
     if (req.params.id === req.user!.id) throw ApiError.badRequest("You cannot delete your own account");
     const user = await prisma.user.findFirst({ where: { id: req.params.id, deletedAt: null } });
     if (!user) throw ApiError.notFound("User not found");
+    await guardSuperAdmin(req.user!.roleName, null, user.id);
     await prisma.$transaction([
       prisma.user.update({
         where: { id: user.id },

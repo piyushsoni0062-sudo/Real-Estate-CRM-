@@ -148,7 +148,9 @@ export default function LeadsPage() {
       queryClient.invalidateQueries({ queryKey: ["leads"] });
       toast.success(
         `Imported ${res.data.data.created} leads`,
-        res.data.data.skipped.length ? `${res.data.data.skipped.length} rows skipped (duplicates/invalid)` : undefined
+        res.data.data.skipped.length
+          ? `${res.data.data.skipped.length} skipped — ${res.data.data.skipped.slice(0, 5).map((s) => `row ${s.row + 1}: ${s.reason}`).join(", ")}${res.data.data.skipped.length > 5 ? "…" : ""}`
+          : undefined
       );
     } catch (err) {
       toast.error("Import failed", errorMessage(err));

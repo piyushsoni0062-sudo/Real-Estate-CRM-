@@ -239,7 +239,7 @@ export default function LeadDetailPage() {
                 </div>
               </div>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               {can("leads", "update") && (
                 <>
                   <Button variant="outline" size="sm" onClick={() => launchInteraction("CALL")}>

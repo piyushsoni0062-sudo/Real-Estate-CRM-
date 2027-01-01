@@ -22,12 +22,24 @@ const router = Router();
 const REFRESH_COOKIE = "crm_refresh";
 const mobileSchema = z.string().regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit mobile number");
 
+// Failed attempts only, keyed per IP + mobile, so a whole office on one IP is not locked out.
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 20,
+  limit: 10,
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => `${req.ip}|${String(req.body?.mobile ?? "")}`,
   standardHeaders: "draft-7",
   legacyHeaders: false,
   message: { success: false, message: "Too many login attempts. Try again in 15 minutes." },
+});
+
+// Forgot-password always answers 200, so it gets its own plain per-IP limiter.
+const forgotLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: { success: false, message: "Too many requests. Try again in 15 minutes." },
 });
 
 function setRefreshCookie(res: Response, token: string, rememberMe: boolean) {
@@ -223,7 +235,7 @@ router.post(
 // ---- POST /api/auth/forgot-password — issues a reset token ----
 router.post(
   "/forgot-password",
-  loginLimiter,
+  forgotLimiter,
   validate({ body: z.object({ mobile: mobileSchema }) }),
   asyncHandler(async (req, res) => {
     const user = await prisma.user.findFirst({

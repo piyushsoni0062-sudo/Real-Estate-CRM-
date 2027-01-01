@@ -6,10 +6,12 @@ import { asyncHandler } from "../../middleware/error";
 const router = Router();
 router.use(requireAuth, requirePermission("dashboard", "view"));
 
+/** Midnight today in India (IST, UTC+5:30), whatever the server clock's zone. */
 function startOfToday(): Date {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  return d;
+  const IST = 330 * 60 * 1000;
+  const d = new Date(Date.now() + IST);
+  d.setUTCHours(0, 0, 0, 0);
+  return new Date(d.getTime() - IST);
 }
 
 // ---- GET /api/dashboard — all dashboard cards, charts and lists in one call ----

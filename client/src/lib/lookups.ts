@@ -32,16 +32,12 @@ export function usePipelineStages() {
   });
 }
 
-/** Active users for assignee pickers. */
+/** Active users for assignee pickers (works for every role, not only users:view). */
 export function useUsersList() {
   return useQuery({
     queryKey: ["users-list"],
     queryFn: async () =>
-      (
-        await api.get<ApiResponse<Paginated<TeamUser>>>("/users", {
-          params: { limit: 100, active: true, sortBy: "name", sortOrder: "asc" },
-        })
-      ).data.data.items,
+      (await api.get<ApiResponse<TeamUser[]>>("/users/lookup")).data.data,
     staleTime: 5 * 60_000,
   });
 }

@@ -53,7 +53,7 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
     if (err.code === "P2002") {
       return res.status(409).json({
         success: false,
-        message: `A record with this ${(err.meta?.target as string[])?.join(", ") ?? "value"} already exists`,
+        message: `A record with this ${uniqueTarget(err.meta?.target)} already exists`,
       });
     }
     if (err.code === "P2025") {
@@ -81,4 +81,15 @@ export function asyncHandler<T extends Request = Request>(
   return (req: Request, res: Response, next: NextFunction) => {
     Promise.resolve(fn(req as T, res, next)).catch(next);
   };
+}
+
+/** Prisma reports the violated unique key as an array (Postgres) or an index name (MySQL). */
+function uniqueTarget(target: unknown): string {
+  if (Array.isArray(target)) return target.join(", ");
+  if (typeof target === "string") {
+    // e.g. "User_mobile_key" → "mobile"
+    const m = target.match(/^[A-Za-z]+_(.+)_key$/);
+    return (m ? m[1] : target).replace(/_/g, ", ");
+  }
+  return "value";
 }

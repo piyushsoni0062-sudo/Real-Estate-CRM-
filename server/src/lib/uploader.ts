@@ -17,16 +17,21 @@ if (useCloudinary) {
   });
 }
 
-const ALLOWED_MIME = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/gif",
-  "application/pdf",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  "application/vnd.ms-excel",
-  "text/csv",
-]);
+/** Allowed upload types → the only file extensions they may be stored with. */
+const MIME_EXT: Record<string, string[]> = {
+  "image/jpeg": [".jpg", ".jpeg"],
+  "image/png": [".png"],
+  "image/webp": [".webp"],
+  "image/gif": [".gif"],
+  "application/pdf": [".pdf"],
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"],
+  "application/vnd.ms-excel": [".xls"],
+  "text/csv": [".csv"],
+};
+const ALLOWED_MIME = new Set(Object.keys(MIME_EXT));
+
+/** Extensions the /uploads static handler is allowed to serve. */
+export const SAFE_UPLOAD_EXT = new Set(Object.values(MIME_EXT).flat());
 
 export const upload = multer({
   storage: multer.memoryStorage(),
@@ -34,6 +39,10 @@ export const upload = multer({
   fileFilter: (_req, file, cb) => {
     if (!ALLOWED_MIME.has(file.mimetype)) {
       return cb(ApiError.badRequest(`File type ${file.mimetype} is not allowed`));
+    }
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (!MIME_EXT[file.mimetype].includes(ext)) {
+      return cb(ApiError.badRequest(`File extension ${ext || "(none)"} does not match its type`));
     }
     cb(null, true);
   },
@@ -60,7 +69,8 @@ export async function storeFile(file: Express.Multer.File): Promise<StoredFile> 
     return { url: result.secure_url, publicId: result.public_id, provider: "cloudinary" };
   }
 
-  const ext = path.extname(file.originalname).toLowerCase().slice(0, 10);
+  // Never trust the client's extension: store with the canonical one for the checked type.
+  const ext = MIME_EXT[file.mimetype]?.[0] ?? ".bin";
   const name = `${Date.now()}-${crypto.randomBytes(8).toString("hex")}${ext}`;
   await fs.promises.writeFile(path.join(UPLOAD_DIR, name), file.buffer);
   return { url: `/uploads/${name}`, publicId: null, provider: "local" };

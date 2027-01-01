@@ -5,7 +5,7 @@ import { prisma } from "../../lib/prisma";
 import { requireAuth, requirePermission } from "../../middleware/auth";
 import { validate } from "../../middleware/validate";
 import { ApiError, asyncHandler } from "../../middleware/error";
-import { logAudit } from "../../utils/audit";
+import { logAudit, notify } from "../../utils/audit";
 
 const router = Router();
 router.use(requireAuth);
@@ -355,6 +355,26 @@ router.patch(
     const leave = await prisma.leave.update({
       where: { id: req.params.id },
       data: { status: req.body.status, approvedById: req.user!.id },
+    });
+    // Approved leave days count as LEAVE in attendance (not absent); existing check-ins are kept.
+    const days = (leave.toDate.getTime() - leave.fromDate.getTime()) / 86400000;
+    if (req.body.status === "APPROVED" && days >= 0 && days <= 62) {
+      for (let d = new Date(leave.fromDate); d <= leave.toDate; d.setUTCDate(d.getUTCDate() + 1)) {
+        const date = new Date(d);
+        const existing = await prisma.attendance.findFirst({ where: { userId: leave.userId, date } });
+        if (!existing) {
+          await prisma.attendance.create({ data: { userId: leave.userId, date, status: "LEAVE", notes: `Leave (${leave.type})` } });
+        } else if (!existing.checkInAt) {
+          await prisma.attendance.update({ where: { id: existing.id }, data: { status: "LEAVE" } });
+        }
+      }
+    }
+    const fmt = (d: Date) => d.toLocaleDateString("en-IN", { timeZone: "UTC", day: "numeric", month: "short" });
+    notify(leave.userId, {
+      title: `Leave ${req.body.status === "APPROVED" ? "approved ✅" : "rejected"}`,
+      body: `${fmt(leave.fromDate)} – ${fmt(leave.toDate)} (${leave.type})`,
+      type: "LEAVE",
+      link: "/attendance",
     });
     logAudit(req, `LEAVE_${req.body.status}`, "Leave", leave.id);
     res.json({ success: true, data: leave });

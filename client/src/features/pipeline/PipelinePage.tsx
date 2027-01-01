@@ -83,6 +83,14 @@ export default function PipelinePage() {
     },
   });
 
+  /** Stage change from the card's selector (works on touch phones, where drag-and-drop doesn't). */
+  const moveTo = (leadId: string, stageId: string) => {
+    const stage = stages?.find((s) => s.id === stageId);
+    if (!stage) return;
+    if (stage.isLost) setLostPrompt({ leadId, stageId });
+    else move.mutate({ leadId, stageId });
+  };
+
   const onDrop = (stage: KanbanStage) => {
     setOverStage(null);
     if (!dragLeadId) return;
@@ -113,7 +121,7 @@ export default function PipelinePage() {
         title="Sales Pipeline"
         description={
           canMove
-            ? `${totalLeads} leads on the board — drag cards between stages`
+            ? `${totalLeads} leads on the board — drag cards or use “Move to” on a card`
             : `${totalLeads} leads on the board`
         }
       />
@@ -204,6 +212,20 @@ export default function PipelinePage() {
                         )}
                         <span className="text-[11px] text-muted-foreground">{timeAgo(lead.updatedAt)}</span>
                       </div>
+                      {canMove && (
+                        <select
+                          aria-label={`Move ${lead.name} to stage`}
+                          value={stage.id}
+                          onChange={(e) => moveTo(lead.id, e.target.value)}
+                          className="mt-2 h-8 w-full cursor-pointer rounded-lg border bg-background px-2 text-xs text-muted-foreground"
+                        >
+                          {stages!.map((st) => (
+                            <option key={st.id} value={st.id}>
+                              {st.id === stage.id ? `Stage: ${st.name}` : `Move to ${st.name}`}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                     </article>
                   ))}
                 </div>

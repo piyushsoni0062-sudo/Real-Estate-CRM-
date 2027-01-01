@@ -7,7 +7,7 @@ import path from "path";
 import fs from "fs";
 import { env } from "./config/env";
 import { errorHandler, notFoundHandler } from "./middleware/error";
-import { UPLOAD_DIR } from "./lib/uploader";
+import { UPLOAD_DIR, SAFE_UPLOAD_EXT } from "./lib/uploader";
 
 import authRoutes from "./modules/auth/auth.routes";
 import userRoutes from "./modules/users/users.routes";
@@ -71,7 +71,20 @@ export function createApp() {
   );
 
   // Locally stored uploads (Cloudinary handles delivery when configured).
-  app.use("/uploads", express.static(path.resolve(UPLOAD_DIR), { maxAge: "7d" }));
+  // Only whitelisted file types are served, never as HTML, and sandboxed so no script can run.
+  app.use(
+    "/uploads",
+    (req, res, next) => {
+      if (!SAFE_UPLOAD_EXT.has(path.extname(req.path).toLowerCase())) {
+        res.status(404).end();
+        return;
+      }
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox");
+      next();
+    },
+    express.static(path.resolve(UPLOAD_DIR), { maxAge: "7d" })
+  );
 
   app.get("/api/health", (_req, res) =>
     res.json({ success: true, status: "ok", time: new Date().toISOString() })

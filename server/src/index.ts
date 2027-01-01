@@ -1,3 +1,6 @@
+// All business dates ("today", "this month", report ranges) are India time, whatever the host clock.
+process.env.TZ = process.env.TZ || "Asia/Kolkata";
+
 import { env } from "./config/env";
 import { createApp } from "./app";
 import { prisma } from "./lib/prisma";

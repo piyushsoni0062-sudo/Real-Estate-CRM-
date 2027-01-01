@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../lib/prisma";
-import { requireAuth, requirePermission } from "../../middleware/auth";
+import { hasPermission, requireAuth, requirePermission } from "../../middleware/auth";
 import { validate } from "../../middleware/validate";
 import { ApiError, asyncHandler } from "../../middleware/error";
 import { buildOrderBy, paginated, paginationQuery, toSkipTake } from "../../utils/pagination";
@@ -251,13 +251,14 @@ router.post(
     body: z.object({
       rows: z
         .array(
+          // Lenient per row: bad rows are skipped with a reason instead of failing the file.
           z.object({
-            name: z.string().min(1),
-            mobile: z.string().min(10),
-            email: z.string().optional(),
-            city: z.string().optional(),
-            requirement: z.string().optional(),
-            source: z.string().optional(),
+            name: z.coerce.string().optional(),
+            mobile: z.coerce.string().optional(),
+            email: z.coerce.string().optional(),
+            city: z.coerce.string().optional(),
+            requirement: z.coerce.string().optional(),
+            source: z.coerce.string().optional(),
           })
         )
         .min(1)
@@ -275,6 +276,10 @@ router.post(
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i];
       const mobile = (r.mobile ?? "").replace(/\D/g, "").slice(-10);
+      if (!r.name?.trim()) {
+        skipped.push({ row: i + 1, reason: "Missing name" });
+        continue;
+      }
       if (!/^[6-9]\d{9}$/.test(mobile)) {
         skipped.push({ row: i + 1, reason: "Invalid mobile" });
         continue;
@@ -286,10 +291,10 @@ router.post(
       }
       const lead = await prisma.lead.create({
         data: {
-          name: r.name!.trim(),
+          name: r.name!.trim().slice(0, 120),
           mobile,
-          email: r.email?.trim() || null,
-          city: r.city?.trim() || null,
+          email: /^\S+@\S+\.\S+$/.test(r.email?.trim() ?? "") ? r.email!.trim() : null,
+          city: r.city?.trim().slice(0, 100) || null,
           requirement: r.requirement?.trim() || null,
           statusId: d.statusId,
           sourceId: sourceByName.get((r.source ?? "").toLowerCase()) ?? d.sourceId,
@@ -321,6 +326,9 @@ router.post(
   asyncHandler(async (req, res) => {
     const { ids, action, assignedToId, statusId, stageId } = req.body;
     const where = { id: { in: ids }, deletedAt: null };
+    if (action === "delete" && !hasPermission(req.user!, "leads", "delete")) {
+      throw ApiError.forbidden("Requires permission leads:delete");
+    }
 
     if (action === "assign") {
       if (!assignedToId) throw ApiError.badRequest("assignedToId is required");
@@ -338,9 +346,15 @@ router.post(
     } else if (action === "status") {
       if (!statusId) throw ApiError.badRequest("statusId is required");
       await prisma.lead.updateMany({ where, data: { statusId, updatedById: req.user!.id } });
+      await prisma.leadActivity.createMany({
+        data: ids.map((leadId: string) => ({ leadId, userId: req.user!.id, type: "STATUS_CHANGE", title: "Status changed (bulk)" })),
+      });
     } else if (action === "stage") {
       if (!stageId) throw ApiError.badRequest("stageId is required");
       await prisma.lead.updateMany({ where, data: { stageId, updatedById: req.user!.id } });
+      await prisma.leadActivity.createMany({
+        data: ids.map((leadId: string) => ({ leadId, userId: req.user!.id, type: "STAGE_CHANGE", title: "Stage changed (bulk)" })),
+      });
     } else {
       await prisma.lead.updateMany({
         where,

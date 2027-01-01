@@ -134,7 +134,12 @@ router.post(
           },
         });
       }
-      await tx.property.update({ where: { id: property.id }, data: { status: "BOOKED" } });
+      // Claim the unit atomically: if another booking got it first, this matches 0 rows.
+      const claimed = await tx.property.updateMany({
+        where: { id: property.id, status: { notIn: ["BOOKED", "SOLD"] } },
+        data: { status: "BOOKED" },
+      });
+      if (!claimed.count) throw ApiError.conflict(`Unit ${property.code} was just booked by someone else`);
       // Move the lead to "Booked" status + "Booking" pipeline stage automatically.
       await syncLeadForBooking(tx, lead.id, "BOOKED");
       const created = await tx.booking.create({
@@ -186,11 +191,22 @@ router.patch(
       });
       // Keep unit availability and the lead's pipeline stage in sync.
       if (req.body.status && req.body.status !== before.status) {
+        const otherActive = await tx.booking.count({
+          where: { propertyId: before.propertyId, id: { not: before.id }, status: { not: "CANCELLED" } },
+        });
         if (req.body.status === "CANCELLED") {
+          // Free the unit only if no other live booking holds it.
+          if (!otherActive) {
+            await tx.property.update({ where: { id: before.propertyId }, data: { status: "AVAILABLE" } });
+          }
+        } else if (before.status === "CANCELLED") {
+          // Re-activating a cancelled booking: the unit must still be free.
+          if (otherActive) throw ApiError.conflict("This unit has another active booking");
           await tx.property.update({
             where: { id: before.propertyId },
-            data: { status: "AVAILABLE" },
+            data: { status: req.body.status === "COMPLETED" ? "SOLD" : "BOOKED" },
           });
+          await syncLeadForBooking(tx, before.leadId, req.body.status === "COMPLETED" ? "COMPLETED" : "BOOKED");
         } else if (req.body.status === "COMPLETED") {
           await tx.property.update({ where: { id: before.propertyId }, data: { status: "SOLD" } });
           await syncLeadForBooking(tx, before.leadId, "COMPLETED");
@@ -222,6 +238,14 @@ router.post(
       include: { payments: true },
     });
     if (!booking) throw ApiError.notFound("Booking not found");
+    if (booking.status === "CANCELLED") throw ApiError.badRequest("Cannot add a payment to a cancelled booking");
+    const paid = booking.payments.reduce((sum, p) => sum + Number(p.amount), 0);
+    const due = Number(booking.amount) - paid;
+    if (req.body.amount > due + 0.5) {
+      throw ApiError.badRequest(
+        `Payment exceeds the balance due (₹${Math.max(due, 0).toLocaleString("en-IN")})`
+      );
+    }
 
     const payment = await prisma.payment.create({
       data: { ...req.body, bookingId: booking.id, createdById: req.user!.id },

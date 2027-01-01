@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../../lib/prisma";
-import { requireAuth, requirePermission } from "../../middleware/auth";
+import { hasPermission, requireAuth, requirePermission } from "../../middleware/auth";
 import { validate } from "../../middleware/validate";
 import { ApiError, asyncHandler } from "../../middleware/error";
 import { logAudit } from "../../utils/audit";
@@ -202,8 +202,19 @@ router.delete(
 router.get(
   "/integrations",
   requirePermission("integrations", "view"),
-  asyncHandler(async (_req, res) => {
+  asyncHandler(async (req, res) => {
     const items = await prisma.integration.findMany({ orderBy: { name: "asc" } });
+    // View-only roles (e.g. Marketing) never see passwords, tokens or API keys.
+    if (!hasPermission(req.user!, "integrations", "update")) {
+      const SECRET = /pass|secret|token|key|auth/i;
+      for (const it of items) {
+        if (it.config && typeof it.config === "object" && !Array.isArray(it.config)) {
+          const c = { ...(it.config as Record<string, unknown>) };
+          for (const k of Object.keys(c)) if (SECRET.test(k) && c[k]) c[k] = "••••••••";
+          it.config = c as typeof it.config;
+        }
+      }
+    }
     res.json({ success: true, data: items });
   })
 );
