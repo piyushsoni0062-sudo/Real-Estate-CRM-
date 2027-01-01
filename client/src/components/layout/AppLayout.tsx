@@ -22,7 +22,7 @@ import {
   Users,
   UsersRound,
   BarChart3,
-  X,
+  X, ReceiptIndianRupee
 } from "lucide-react";
 import { api, ApiResponse } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -45,6 +45,7 @@ const NAV = [
   { to: "/customers", label: "Customers", icon: UserRound, perm: ["customers", "view"] },
   { to: "/tasks", label: "Tasks", icon: CheckSquare, perm: ["tasks", "view"] },
   { to: "/attendance", label: "Attendance", icon: ClipboardList, perm: null },
+  { to: "/expenses", label: "Expenses", icon: ReceiptIndianRupee, perm: null },
   { to: "/team", label: "Team", icon: Users, perm: ["users", "view"] },
   { to: "/reports", label: "Reports", icon: BarChart3, perm: ["reports", "view"] },
   { to: "/integrations", label: "Integrations", icon: Plug, perm: ["integrations", "view"] },

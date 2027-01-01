@@ -6,8 +6,33 @@ import { v2 as cloudinary } from "cloudinary";
 import { env, useCloudinary } from "../config/env";
 import { ApiError } from "../middleware/error";
 
-const UPLOAD_DIR = path.resolve(process.cwd(), "uploads");
+/**
+ * Where uploaded files live. Set UPLOAD_DIR to a folder outside the app's release
+ * directory (on Hostinger each deploy is a fresh copy, so files kept next to the
+ * code would disappear on the next deploy).
+ */
+const LEGACY_UPLOAD_DIR = path.resolve(process.cwd(), "uploads");
+const UPLOAD_DIR = process.env.UPLOAD_DIR ? path.resolve(process.env.UPLOAD_DIR) : LEGACY_UPLOAD_DIR;
 if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+
+/** One-time move of files saved before UPLOAD_DIR was set (never overwrites). */
+export function adoptLegacyUploads(): void {
+  if (UPLOAD_DIR === LEGACY_UPLOAD_DIR || !fs.existsSync(LEGACY_UPLOAD_DIR)) return;
+  try {
+    let n = 0;
+    for (const name of fs.readdirSync(LEGACY_UPLOAD_DIR)) {
+      const from = path.join(LEGACY_UPLOAD_DIR, name);
+      const to = path.join(UPLOAD_DIR, name);
+      if (fs.statSync(from).isFile() && !fs.existsSync(to)) {
+        fs.copyFileSync(from, to);
+        n++;
+      }
+    }
+    if (n) console.log(`📁 Copied ${n} earlier upload(s) to ${UPLOAD_DIR}`);
+  } catch (err) {
+    console.error("Upload folder migration failed:", err);
+  }
+}
 
 if (useCloudinary) {
   cloudinary.config({

@@ -47,6 +47,7 @@ const SiteVisitsPage = lazyRetry(() => import("./features/site-visits/SiteVisits
 const PipelinePage = lazyRetry(() => import("./features/pipeline/PipelinePage"));
 const CustomersPage = lazyRetry(() => import("./features/customers/CustomersPage"));
 const TasksPage = lazyRetry(() => import("./features/tasks/TasksPage"));
+const ExpensesPage = lazyRetry(() => import("./features/expenses/ExpensesPage"));
 const AttendancePage = lazyRetry(() => import("./features/attendance/AttendancePage"));
 const TeamPage = lazyRetry(() => import("./features/team/TeamPage"));
 const TeamMemberPage = lazyRetry(() => import("./features/team/TeamMemberPage"));
@@ -94,6 +95,7 @@ export default function App() {
           <Route path="/customers" element={<CustomersPage />} />
           <Route path="/tasks" element={<TasksPage />} />
           <Route path="/attendance" element={<AttendancePage />} />
+          <Route path="/expenses" element={<ExpensesPage />} />
           <Route path="/team" element={<TeamPage />} />
           <Route path="/team/:id" element={<TeamMemberPage />} />
           <Route path="/reports" element={<ReportsPage />} />

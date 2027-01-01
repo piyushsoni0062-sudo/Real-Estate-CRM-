@@ -77,6 +77,8 @@ model User {
   leavesApproved    Leave[]            @relation("LeaveApprover")
   notifications     Notification[]
   pushSubscriptions PushSubscription[]
+  expenses          Expense[]          @relation("ExpenseUser")
+  expensesReviewed  Expense[]          @relation("ExpenseReviewer")
   auditLogs         AuditLog[]
   uploads           FileUpload[]
   teams             TeamMember[]
@@ -716,4 +718,51 @@ model AuditLog {
   @@index([entity, entityId])
   @@index([userId])
   @@index([createdAt])
+}
+
+// ---------------- Expenses (office expenses with bill photos) ----------------
+
+enum ExpenseStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  PAID
+}
+
+model Expense {
+  id           String        @id @default(cuid())
+  userId       String
+  user         User          @relation("ExpenseUser", fields: [userId], references: [id])
+  date         DateTime
+  amount       Decimal       @db.Decimal(12, 2)
+  category     String        @db.VarChar(60)
+  paymentMode  String        @db.VarChar(30)
+  paidTo       String?       @db.VarChar(160)
+  description  String?       @db.Text
+  status       ExpenseStatus @default(PENDING)
+  reviewedById String?
+  reviewedBy   User?         @relation("ExpenseReviewer", fields: [reviewedById], references: [id])
+  reviewedAt   DateTime?
+  reviewNote   String?       @db.Text
+  paidAt       DateTime?
+  bills        ExpenseBill[]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@index([userId, date])
+  @@index([status, date])
+}
+
+model ExpenseBill {
+  id        String   @id @default(cuid())
+  expenseId String
+  expense   Expense  @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  url       String   @db.VarChar(500)
+  publicId  String?  @db.VarChar(300)
+  provider  String   @db.VarChar(20)
+  mimeType  String   @db.VarChar(100)
+  size      Int
+  createdAt DateTime @default(now())
+
+  @@index([expenseId])
 }

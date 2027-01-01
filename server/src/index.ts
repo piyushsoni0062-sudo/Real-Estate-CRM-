@@ -2,6 +2,7 @@
 process.env.TZ = process.env.TZ || "Asia/Kolkata";
 
 import { env } from "./config/env";
+import { adoptLegacyUploads } from "./lib/uploader";
 import { createApp } from "./app";
 import { prisma } from "./lib/prisma";
 import { startReminderTimer } from "./jobs/reminders";
@@ -83,6 +84,7 @@ const app = createApp();
 const server = app.listen(env.PORT, () => {
   console.log(`✅ Vrindavan Property Hub CRM listening on http://localhost:${env.PORT}`);
   setImmediate(mirrorStaticAssets);
+  setImmediate(adoptLegacyUploads);
   void prepareDatabase()
     .then(purgeDemoDataIfRequested)
     .catch((err) => console.error("❌ Demo purge failed:", err))

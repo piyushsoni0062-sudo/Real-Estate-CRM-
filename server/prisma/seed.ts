@@ -8,7 +8,7 @@ const prisma = new PrismaClient();
 const RESOURCES = [
   "dashboard", "leads", "properties", "customers", "siteVisits", "bookings",
   "tasks", "attendance", "users", "roles", "reports", "settings",
-  "integrations", "files", "notifications",
+  "integrations", "files", "notifications", "expenses",
 ];
 const ACTIONS = ["view", "create", "update", "delete", "manage", "import", "export"];
 /** Extra per-resource actions: leads:view_all lets a role see every lead, not only its own. */
@@ -22,7 +22,7 @@ const ROLE_GRANTS: Record<string, string[] | "ALL"> = {
     "properties:manage", "customers:manage", "siteVisits:manage", "bookings:manage",
     "tasks:manage", "attendance:manage", "users:manage", "roles:view",
     "reports:view", "settings:manage", "integrations:manage", "files:manage",
-    "notifications:view",
+    "notifications:view", "expenses:manage",
   ],
   Manager: [
     "dashboard:view",
@@ -56,7 +56,7 @@ const ROLE_GRANTS: Record<string, string[] | "ALL"> = {
   Accountant: [
     "dashboard:view",
     "bookings:view", "bookings:update", "customers:view",
-    "reports:view", "notifications:view",
+    "reports:view", "notifications:view", "expenses:manage",
   ],
   Viewer: [
     "dashboard:view", "leads:view", "leads:view_all", "properties:view", "customers:view",
