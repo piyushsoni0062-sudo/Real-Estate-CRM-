@@ -17,13 +17,6 @@ const schema = z.object({
 });
 type FormValues = z.infer<typeof schema>;
 
-const DEMO_USERS = [
-  { role: "Super Admin", mobile: "9000000001" },
-  { role: "Sales Manager", mobile: "9000000003" },
-  { role: "Sales Executive", mobile: "9000000004" },
-  { role: "Telecaller", mobile: "9000000006" },
-];
-
 export default function LoginPage() {
   const { login, user } = useAuth();
   const navigate = useNavigate();
@@ -80,7 +73,7 @@ export default function LoginPage() {
                 type="tel"
                 inputMode="numeric"
                 maxLength={10}
-                placeholder="9000000001"
+                placeholder="10-digit mobile number"
                 autoComplete="username"
                 {...register("mobile")}
               />
@@ -139,28 +132,6 @@ export default function LoginPage() {
           </form>
         </div>
 
-        <div className="mt-6 rounded-2xl border bg-card p-4 text-sm shadow-soft">
-          <p className="font-semibold">Demo access</p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Tap a role to fill the login. Password for all: <span className="font-semibold">Password@123</span>
-          </p>
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            {DEMO_USERS.map((d) => (
-              <button
-                key={d.mobile}
-                type="button"
-                onClick={() => {
-                  setValue("mobile", d.mobile, { shouldValidate: true });
-                  setValue("password", "Password@123", { shouldValidate: true });
-                }}
-                className="min-h-11 cursor-pointer rounded-xl border px-3 py-2 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <span className="block text-xs font-semibold">{d.role}</span>
-                <span className="block text-xs text-muted-foreground">{d.mobile}</span>
-              </button>
-            ))}
-          </div>
-        </div>
       </motion.div>
     </div>
   );

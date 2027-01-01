@@ -88,7 +88,7 @@ export default function ForgotPasswordPage() {
                   id="fp-mobile"
                   type="tel"
                   maxLength={10}
-                  placeholder="9000000001"
+                  placeholder="10-digit mobile number"
                   {...requestForm.register("mobile")}
                 />
                 <FieldError message={requestForm.formState.errors.mobile?.message} />

@@ -5,6 +5,7 @@ import { env } from "./config/env";
 import { createApp } from "./app";
 import { prisma } from "./lib/prisma";
 import { startReminderTimer } from "./jobs/reminders";
+import { purgeDemoDataIfRequested } from "./jobs/purgeDemo";
 import { execFile } from "child_process";
 import { promisify } from "util";
 
@@ -82,7 +83,10 @@ const app = createApp();
 const server = app.listen(env.PORT, () => {
   console.log(`✅ Vrindavan Property Hub CRM listening on http://localhost:${env.PORT}`);
   setImmediate(mirrorStaticAssets);
-  void prepareDatabase().then(startReminderTimer);
+  void prepareDatabase()
+    .then(purgeDemoDataIfRequested)
+    .catch((err) => console.error("❌ Demo purge failed:", err))
+    .finally(startReminderTimer);
 });
 
 async function shutdown(signal: string) {
