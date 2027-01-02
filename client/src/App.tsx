@@ -41,6 +41,7 @@ const LoginPage = lazyRetry(() => import("./features/auth/LoginPage"));
 const ForgotPasswordPage = lazyRetry(() => import("./features/auth/ForgotPasswordPage"));
 const DashboardPage = lazyRetry(() => import("./features/dashboard/DashboardPage"));
 const LeadsPage = lazyRetry(() => import("./features/leads/LeadsPage"));
+const LeadsTablePage = lazyRetry(() => import("./features/leads/LeadsTablePage"));
 const LeadDetailPage = lazyRetry(() => import("./features/leads/LeadDetailPage"));
 const PropertiesPage = lazyRetry(() => import("./features/properties/PropertiesPage"));
 const SiteVisitsPage = lazyRetry(() => import("./features/site-visits/SiteVisitsPage"));
@@ -89,6 +90,7 @@ export default function App() {
         >
           <Route path="/" element={<DashboardPage />} />
           <Route path="/leads" element={<LeadsPage />} />
+          <Route path="/leads/table" element={<LeadsTablePage />} />
           <Route path="/leads/:id" element={<LeadDetailPage />} />
           <Route path="/properties" element={<PropertiesPage />} />
           <Route path="/site-visits" element={<SiteVisitsPage />} />

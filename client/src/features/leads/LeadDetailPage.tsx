@@ -38,6 +38,8 @@ import {
 } from "@/components/ui/primitives";
 import { LeadForm, toPayload } from "./LeadForm";
 import { startTrackedCall } from "./CallTracker";
+import { openLeadAction } from "./quick/leadActions";
+import { toQuickLead } from "./LeadsPage";
 import { useUsersList } from "@/lib/lookups";
 import type { LeadDetail } from "@/lib/types";
 
@@ -225,7 +227,7 @@ export default function LeadDetailPage() {
         to="/leads"
         className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
       >
-        <ArrowLeft className="h-4 w-4" /> All leads
+        <ArrowLeft className="h-4 w-4" /> Leads
       </Link>
 
       {/* Header card */}
@@ -284,6 +286,37 @@ export default function LeadDetailPage() {
               )}
             </div>
           </div>
+
+          {can("leads", "update") && (
+            <div className="mt-4 rounded-2xl border bg-muted/40 p-3">
+              <p className="mb-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">
+                Status badlein — ek tap mein
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => openLeadAction({ kind: "interested", lead: toQuickLead(lead) })}
+                  className="flex h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-emerald-500/40 bg-card text-sm font-bold text-emerald-700 active:scale-95 dark:text-emerald-400"
+                >
+                  👍 Interested
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openLeadAction({ kind: "not_interested", lead: toQuickLead(lead) })}
+                  className="flex h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-amber-500/40 bg-card text-sm font-bold text-amber-700 active:scale-95 dark:text-amber-400"
+                >
+                  👎 Not Int.
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openLeadAction({ kind: "junk", lead: toQuickLead(lead) })}
+                  className="flex h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-slate-400/50 bg-card text-sm font-bold text-slate-600 active:scale-95 dark:text-slate-300"
+                >
+                  🚫 Junk
+                </button>
+              </div>
+            </div>
+          )}
 
           <dl className="mt-5 grid grid-cols-2 gap-4 border-t pt-4 text-sm sm:grid-cols-5">
             <div>

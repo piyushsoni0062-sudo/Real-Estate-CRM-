@@ -1,450 +1,529 @@
-import { useMemo, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
-import { Download, Filter, Phone, Plus, Search, Upload, UsersRound, X } from "lucide-react";
-import * as XLSX from "xlsx";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
+import {
+  Ban,
+  CalendarClock,
+  ChevronRight,
+  MessageCircle,
+  Phone,
+  PhoneCall,
+  Plus,
+  RotateCcw,
+  Search,
+  Table2,
+  ThumbsDown,
+  ThumbsUp,
+  X,
+} from "lucide-react";
 import { api, ApiResponse, errorMessage, Paginated } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { useLeadSources, useLeadStatuses, useUsersList } from "@/lib/lookups";
-import { formatINR, formatDate } from "@/lib/utils";
+import { useLeadStatuses } from "@/lib/lookups";
+import { cn } from "@/lib/utils";
 import { useToast } from "@/components/ui/toast";
-import { DataTable, type Column } from "@/components/ui/data-table";
-import {
-  Avatar,
-  Badge,
-  Button,
-  ConfirmDialog,
-  Dialog,
-  Input,
-  PageHeader,
-  Select,
-} from "@/components/ui/primitives";
+import { Badge, Button, EmptyState, Input, Skeleton } from "@/components/ui/primitives";
 import { QuickAddLead } from "./QuickAddLead";
-import { startTrackedCall } from "./CallTracker";
+import { CALLED_EVENT, startTrackedCall } from "./CallTracker";
+import { useRefreshLeads } from "./quick/LeadActionHost";
+import { agoHi, callTime, isGenericName, openLeadAction, prettyMobile, type QuickLead } from "./quick/leadActions";
 import type { Lead } from "@/lib/types";
 
-interface Filters {
-  search: string;
-  statusId: string;
-  sourceId: string;
-  assignedToId: string;
-  createdToday: boolean;
-  page: number;
-  sortBy: string;
-  sortOrder: "asc" | "desc";
+export type Bucket = "fresh" | "called" | "interested" | "booked" | "not_interested" | "junk";
+
+export type InboxLead = Lead & {
+  bucket: Bucket;
+  lastCalledAt: string | null;
+  callCount: number;
+  nextFollowUp: { id: string; dueAt: string; notes: string | null } | null;
+};
+
+export const BUCKET_META: Record<
+  Bucket,
+  { label: string; short: string; emoji: string; color: string; step?: string; help: string; sort: string }
+> = {
+  fresh: {
+    label: "Call karni hai",
+    short: "Nayi",
+    emoji: "📞",
+    color: "#2563EB",
+    step: "Step 1",
+    help: "In nayi leads ko call karein. Call dabate hi lead apne-aap “Call ho gayi” mein chali jayegi.",
+    sort: "createdAt",
+  },
+  called: {
+    label: "Call ho gayi",
+    short: "Call ho gayi",
+    emoji: "☎️",
+    color: "#7C3AED",
+    step: "Step 2",
+    help: "Inhe call kar chuke hain. Har lead par result chunein: Interested, Not Interested ya Junk. Jinhone call nahi uthaya, woh yahin rehti hain.",
+    sort: "lastCalledAt",
+  },
+  interested: {
+    label: "Interested",
+    short: "Interested",
+    emoji: "💚",
+    color: "#059669",
+    step: "Step 3",
+    help: "Yeh customer interested hain. Follow-up call aur site visit time par karein, aur details bharte rahein.",
+    sort: "updatedAt",
+  },
+  booked: {
+    label: "Booked",
+    short: "Booked",
+    emoji: "🏠",
+    color: "#16A34A",
+    help: "Jinhone booking kar li.",
+    sort: "updatedAt",
+  },
+  not_interested: {
+    label: "Not Interested",
+    short: "Not Interested",
+    emoji: "🙅",
+    color: "#D97706",
+    help: "Inhone mana kar diya. Reason card par dikhta hai. Galti se daali ho to “Wapas laayen” dabayein.",
+    sort: "updatedAt",
+  },
+  junk: {
+    label: "Junk",
+    short: "Junk",
+    emoji: "🗑️",
+    color: "#64748B",
+    help: "Galat number, spam ya fake leads. Galti se daali ho to “Wapas laayen” dabayein.",
+    sort: "updatedAt",
+  },
+};
+export const BUCKET_ORDER: Bucket[] = ["fresh", "called", "interested", "booked", "not_interested", "junk"];
+
+export function useBucketCounts() {
+  return useQuery({
+    queryKey: ["lead-buckets"],
+    queryFn: async () =>
+      (await api.get<ApiResponse<Record<Bucket | "all", number>>>("/leads/buckets")).data.data,
+    refetchInterval: 60_000,
+  });
 }
 
-const DEFAULT_FILTERS: Filters = {
-  search: "",
-  statusId: "",
-  sourceId: "",
-  assignedToId: "",
-  createdToday: false,
-  page: 1,
-  sortBy: "createdAt",
-  sortOrder: "desc",
-};
+export const toQuickLead = (l: InboxLead | Lead): QuickLead => ({
+  id: l.id,
+  name: l.name,
+  mobile: l.mobile,
+  projectId: l.projectId,
+  propertyType: l.propertyType,
+  propertySize: l.propertySize,
+  budget: l.budget,
+  requirement: l.requirement,
+  assignedToId: l.assignedToId,
+});
 
 export default function LeadsPage() {
   const navigate = useNavigate();
-  const toast = useToast();
-  const queryClient = useQueryClient();
   const { can } = useAuth();
-  const { data: statuses } = useLeadStatuses();
-  const { data: sources } = useLeadSources();
-  const { data: users } = useUsersList();
+  const refresh = useRefreshLeads();
+  const [params, setParams] = useSearchParams();
 
-  // The dashboard's cards open this page pre-filtered (?status=<id>, ?created=today).
-  const [filters, setFilters] = useState<Filters>(() => {
-    const q = new URLSearchParams(window.location.search);
-    return { ...DEFAULT_FILTERS, statusId: q.get("status") ?? "", createdToday: q.get("created") === "today" };
-  });
+  // Old links (dashboard, reports) filtered by status: they belong to the table view.
+  useEffect(() => {
+    if (params.get("status")) navigate(`/leads/table?status=${params.get("status")}`, { replace: true });
+  }, [params, navigate]);
+
+  const tab = (BUCKET_ORDER as string[]).includes(params.get("tab") ?? "") ? (params.get("tab") as Bucket) : "fresh";
+  const createdToday = params.get("created") === "today";
   const [searchInput, setSearchInput] = useState("");
-  const [showFilters, setShowFilters] = useState(false);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [urlParams, setUrlParams] = useSearchParams();
-  const brokerParam = urlParams.get("broker") ?? undefined;
-  const [addOpen, setAddOpen] = useState(urlParams.get("new") === "1");
-  const [bulkAssignOpen, setBulkAssignOpen] = useState(false);
-  const [bulkAssignee, setBulkAssignee] = useState("");
-  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
-  const [importing, setImporting] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
+  const [search, setSearch] = useState("");
+  const [addOpen, setAddOpen] = useState(params.get("new") === "1");
+  const brokerParam = params.get("broker") ?? undefined;
+  const { data: counts } = useBucketCounts();
+  const activeTabRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    activeTabRef.current?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+  }, [tab]);
 
-  const params = useMemo(
-    () => ({
-      page: filters.page,
-      limit: 20,
-      search: filters.search || undefined,
-      statusId: filters.statusId || undefined,
-      sourceId: filters.sourceId || undefined,
-      assignedToId: filters.assignedToId || undefined,
-      from: filters.createdToday ? new Date(new Date().setHours(0, 0, 0, 0)).toISOString() : undefined,
-      sortBy: filters.sortBy,
-      sortOrder: filters.sortOrder,
-    }),
-    [filters]
-  );
+  const setTab = (b: Bucket) => {
+    const next = new URLSearchParams(params);
+    next.set("tab", b);
+    setParams(next, { replace: true });
+    window.scrollTo({ top: 0 });
+  };
+  const clearToday = () => {
+    const next = new URLSearchParams(params);
+    next.delete("created");
+    setParams(next, { replace: true });
+  };
 
-  const { data, isLoading } = useQuery({
-    queryKey: ["leads", params],
-    queryFn: async () =>
-      (await api.get<ApiResponse<Paginated<Lead>>>("/leads", { params })).data.data,
+  // Debounced search
+  useEffect(() => {
+    const t = window.setTimeout(() => setSearch(searchInput.trim()), 350);
+    return () => window.clearTimeout(t);
+  }, [searchInput]);
+
+  const todayStart = useMemo(() => {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    return d.toISOString();
+  }, []);
+
+  const query = useInfiniteQuery({
+    queryKey: ["lead-inbox", tab, search, createdToday],
+    initialPageParam: 1,
+    queryFn: async ({ pageParam }) =>
+      (
+        await api.get<ApiResponse<Paginated<InboxLead>>>("/leads", {
+          params: {
+            // A search looks through every bucket.
+            bucket: search ? undefined : tab,
+            search: search || undefined,
+            from: createdToday ? todayStart : undefined,
+            page: pageParam,
+            limit: 20,
+            sortBy: search ? "updatedAt" : BUCKET_META[tab].sort,
+            sortOrder: "desc",
+          },
+        })
+      ).data.data,
+    getNextPageParam: (last) => (last.meta.page < last.meta.totalPages ? last.meta.page + 1 : undefined),
     placeholderData: keepPreviousData,
   });
 
-  const bulkAction = useMutation({
-    mutationFn: async (body: {
-      ids: string[];
-      action: "assign" | "delete";
-      assignedToId?: string;
-    }) => (await api.post("/leads/bulk", body)).data,
-    onSuccess: (_d, vars) => {
-      queryClient.invalidateQueries({ queryKey: ["leads"] });
-      setSelected(new Set());
-      setBulkAssignOpen(false);
-      setBulkDeleteOpen(false);
-      toast.success(vars.action === "assign" ? "Leads assigned" : "Leads deleted");
-    },
-    onError: (err) => toast.error("Bulk action failed", errorMessage(err)),
-  });
+  // A lead moves to "Call ho gayi" the moment the server marks it called.
+  useEffect(() => {
+    const onCalled = () => refresh();
+    window.addEventListener(CALLED_EVENT, onCalled);
+    return () => window.removeEventListener(CALLED_EVENT, onCalled);
+  }, [refresh]);
 
-  const applySearch = () => setFilters((f) => ({ ...f, search: searchInput.trim(), page: 1 }));
-
-  const onSort = (key: string) =>
-    setFilters((f) => ({
-      ...f,
-      sortBy: key,
-      sortOrder: f.sortBy === key && f.sortOrder === "desc" ? "asc" : "desc",
-    }));
-
-  const exportExcel = async () => {
-    try {
-      const res = await api.get<ApiResponse<Record<string, string>[]>>("/leads/export", { params });
-      const ws = XLSX.utils.json_to_sheet(res.data.data);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, "Leads");
-      XLSX.writeFile(wb, `leads-${new Date().toISOString().slice(0, 10)}.xlsx`);
-      toast.success("Export ready", `${res.data.data.length} leads exported`);
-    } catch (err) {
-      toast.error("Export failed", errorMessage(err));
-    }
-  };
-
-  const importExcel = async (file: File) => {
-    setImporting(true);
-    try {
-      const buf = await file.arrayBuffer();
-      const wb = XLSX.read(buf);
-      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[wb.SheetNames[0]]);
-      const mapped = rows
-        .map((r) => ({
-          name: String(r.Name ?? r.name ?? "").trim(),
-          mobile: String(r.Mobile ?? r.mobile ?? "").trim(),
-          email: r.Email ?? r.email ? String(r.Email ?? r.email) : undefined,
-          city: r.City ?? r.city ? String(r.City ?? r.city) : undefined,
-          requirement: r.Requirement ?? r.requirement ? String(r.Requirement ?? r.requirement) : undefined,
-          source: r.Source ?? r.source ? String(r.Source ?? r.source) : undefined,
-        }))
-        .filter((r) => r.name && r.mobile);
-      if (mapped.length === 0) {
-        toast.error("Nothing to import", "Sheet needs Name and Mobile columns.");
-        return;
-      }
-      const res = await api.post<ApiResponse<{ created: number; skipped: Array<{ row: number; reason: string }> }>>(
-        "/leads/import",
-        { rows: mapped }
-      );
-      queryClient.invalidateQueries({ queryKey: ["leads"] });
-      toast.success(
-        `Imported ${res.data.data.created} leads`,
-        res.data.data.skipped.length
-          ? `${res.data.data.skipped.length} skipped — ${res.data.data.skipped.slice(0, 5).map((s) => `row ${s.row + 1}: ${s.reason}`).join(", ")}${res.data.data.skipped.length > 5 ? "…" : ""}`
-          : undefined
-      );
-    } catch (err) {
-      toast.error("Import failed", errorMessage(err));
-    } finally {
-      setImporting(false);
-      if (fileRef.current) fileRef.current.value = "";
-    }
-  };
-
-  const columns: Column<Lead>[] = [
-    {
-      key: "name",
-      header: "Lead",
-      sortable: true,
-      render: (l) => (
-        <div className="flex items-center gap-2">
-          <div className="min-w-0">
-            <p className="font-medium">{l.name}</p>
-            <p className="text-xs text-muted-foreground">{l.mobile}</p>
-          </div>
-          <button
-            type="button"
-            aria-label={`Call ${l.name}`}
-            title="Call (time & result CRM me save hoga)"
-            className="ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-success/10 text-success hover:bg-success/20"
-            onClick={(e) => {
-              e.stopPropagation();
-              startTrackedCall(l);
-            }}
-          >
-            <Phone className="h-4 w-4" />
-          </button>
-        </div>
-      ),
-    },
-    {
-      key: "status",
-      header: "Status",
-      render: (l) => <Badge color={l.status.color}>{l.status.name}</Badge>,
-    },
-    {
-      key: "source",
-      header: "Source",
-      className: "hidden md:table-cell",
-      render: (l) => <Badge color={l.source.color}>{l.source.name}</Badge>,
-    },
-    {
-      key: "budget",
-      header: "Budget",
-      className: "hidden lg:table-cell",
-      render: (l) =>
-        l.budget ? (
-          <span className="text-sm">
-            {formatINR(l.budget)}
-            {l.propertySize && (
-              <span className="block text-xs text-muted-foreground">{l.propertySize}</span>
-            )}
-          </span>
-        ) : (
-          <span className="text-muted-foreground">{l.propertySize ?? "—"}</span>
-        ),
-    },
-    {
-      key: "assignedTo",
-      header: "Assigned",
-      className: "hidden sm:table-cell",
-      render: (l) =>
-        l.assignedTo ? (
-          <span className="flex items-center gap-2">
-            <Avatar name={l.assignedTo.name} src={l.assignedTo.avatarUrl} size={24} />
-            <span className="text-sm">{l.assignedTo.name}</span>
-          </span>
-        ) : (
-          <span className="text-muted-foreground">Unassigned</span>
-        ),
-    },
-    {
-      key: "createdAt",
-      header: "Created",
-      sortable: true,
-      className: "hidden md:table-cell",
-      render: (l) => <span className="text-sm text-muted-foreground">{formatDate(l.createdAt)}</span>,
-    },
-  ];
-
-  const activeFilterCount = [filters.statusId, filters.sourceId, filters.assignedToId, filters.createdToday].filter(Boolean).length;
+  const leads = query.data?.pages.flatMap((p) => p.items) ?? [];
+  const total = query.data?.pages[0]?.meta.total ?? 0;
+  const meta = BUCKET_META[tab];
 
   return (
     <div className="animate-fade-in">
-      <PageHeader
-        title="Lead Management"
-        description={data ? `${data.meta.total} leads in your funnel` : undefined}
-        actions={
-          <>
-            {can("leads", "import") && (
-              <>
-                <input
-                  ref={fileRef}
-                  type="file"
-                  accept=".xlsx,.xls,.csv"
-                  className="hidden"
-                  onChange={(e) => e.target.files?.[0] && importExcel(e.target.files[0])}
-                />
-                <Button variant="outline" onClick={() => fileRef.current?.click()} loading={importing}>
-                  <Upload className="h-4 w-4" /> Import
-                </Button>
-              </>
-            )}
-            {can("leads", "export") && (
-              <Button variant="outline" onClick={exportExcel}>
-                <Download className="h-4 w-4" /> Export
-              </Button>
-            )}
-            {can("leads", "create") && (
-              <Button onClick={() => setAddOpen(true)}>
-                <Plus className="h-4 w-4" /> Add Lead
-              </Button>
-            )}
-          </>
-        }
-      />
-
-      {/* Search + filters */}
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[220px] flex-1 sm:max-w-xs">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && applySearch()}
-            placeholder="Search name, mobile, email…"
-            className="pl-9"
-            aria-label="Search leads"
-          />
+      {/* Header */}
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Leads</h1>
+          <p className="text-sm text-muted-foreground">Call karein → result chunein → follow-up karein</p>
         </div>
-        <Button variant="outline" onClick={applySearch}>
-          Search
-        </Button>
-        <Button variant={showFilters ? "secondary" : "outline"} onClick={() => setShowFilters((s) => !s)}>
-          <Filter className="h-4 w-4" />
-          Filters{activeFilterCount > 0 && ` (${activeFilterCount})`}
-        </Button>
-        {(filters.search || activeFilterCount > 0) && (
-          <Button
-            variant="ghost"
-            onClick={() => {
-              setFilters(DEFAULT_FILTERS);
-              setSearchInput("");
-            }}
-          >
-            <X className="h-4 w-4" /> Clear
+        <div className="flex shrink-0 gap-2">
+          <Button variant="outline" size="icon" onClick={() => navigate("/leads/table")} aria-label="Table view" title="Table view: filter, export, import">
+            <Table2 className="h-4 w-4" />
           </Button>
-        )}
-        {filters.createdToday && (
+          {can("leads", "create") && (
+            <Button onClick={() => setAddOpen(true)}>
+              <Plus className="h-4 w-4" /> Lead
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {/* Search */}
+      <div className="relative mb-3">
+        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
+          placeholder="Number ya naam se dhoondhein…"
+          className="h-11 pl-9 pr-9"
+          inputMode="search"
+          aria-label="Lead dhoondhein"
+        />
+        {searchInput && (
           <button
             type="button"
-            onClick={() => setFilters((f) => ({ ...f, createdToday: false, page: 1 }))}
-            className="flex items-center gap-1 rounded-full border border-primary bg-primary/10 px-3 py-1 text-sm font-medium text-primary"
+            onClick={() => setSearchInput("")}
+            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-muted-foreground hover:bg-muted"
+            aria-label="Search saaf karein"
           >
-            Aaj ki leads <X className="h-3.5 w-3.5" />
+            <X className="h-4 w-4" />
           </button>
         )}
       </div>
 
-      {showFilters && (
-        <div className="mb-4 grid gap-3 rounded-2xl border bg-card p-4 shadow-soft sm:grid-cols-3">
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-muted-foreground">Status</label>
-            <Select
-              value={filters.statusId}
-              onChange={(e) => setFilters((f) => ({ ...f, statusId: e.target.value, page: 1 }))}
-            >
-              <option value="">All statuses</option>
-              {statuses?.map((s) => (
-                <option key={s.id} value={s.id}>{s.name}</option>
-              ))}
-            </Select>
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-muted-foreground">Source</label>
-            <Select
-              value={filters.sourceId}
-              onChange={(e) => setFilters((f) => ({ ...f, sourceId: e.target.value, page: 1 }))}
-            >
-              <option value="">All sources</option>
-              {sources?.map((s) => (
-                <option key={s.id} value={s.id}>{s.name}</option>
-              ))}
-            </Select>
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-muted-foreground">Assignee</label>
-            <Select
-              value={filters.assignedToId}
-              onChange={(e) => setFilters((f) => ({ ...f, assignedToId: e.target.value, page: 1 }))}
-            >
-              <option value="">Anyone</option>
-              {users?.map((u) => (
-                <option key={u.id} value={u.id}>{u.name}</option>
-              ))}
-            </Select>
+      {/* Bucket tabs */}
+      {!search && (
+        <div className="sticky top-[calc(4rem+env(safe-area-inset-top))] z-10 -mx-4 mb-3 bg-background/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6">
+          <div className="no-scrollbar flex gap-2 overflow-x-auto">
+            {BUCKET_ORDER.map((b) => {
+              const m = BUCKET_META[b];
+              const active = b === tab;
+              const n = counts?.[b];
+              return (
+                <button
+                  key={b}
+                  ref={active ? activeTabRef : undefined}
+                  type="button"
+                  onClick={() => setTab(b)}
+                  className={cn(
+                    "flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm font-semibold transition active:scale-95",
+                    active ? "text-white shadow-md" : "bg-card text-foreground hover:bg-muted"
+                  )}
+                  style={active ? { background: m.color, borderColor: m.color } : undefined}
+                >
+                  <span aria-hidden>{m.emoji}</span>
+                  {m.label}
+                  {n !== undefined && (
+                    <span
+                      className={cn(
+                        "min-w-[1.5rem] rounded-full px-1.5 text-center text-xs",
+                        active ? "bg-white/25" : "bg-muted text-muted-foreground"
+                      )}
+                    >
+                      {n}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
 
-      {/* Bulk action bar */}
-      {selected.size > 0 && (
-        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border bg-accent px-4 py-2.5">
-          <p className="text-sm font-medium text-accent-foreground">{selected.size} selected</p>
-          <div className="ml-auto flex gap-2">
-            <Button size="sm" variant="outline" onClick={() => setBulkAssignOpen(true)}>
-              Assign
+      {/* What to do here */}
+      {!search ? (
+        <div className="mb-3 flex gap-3 rounded-2xl border p-3 text-sm" style={{ borderColor: `${meta.color}40`, background: `${meta.color}0D` }}>
+          <span className="text-xl" aria-hidden>
+            {meta.emoji}
+          </span>
+          <p>
+            {meta.step && <b style={{ color: meta.color }}>{meta.step}: </b>}
+            {meta.help}
+          </p>
+        </div>
+      ) : (
+        <p className="mb-3 text-sm text-muted-foreground">
+          “{search}” ke liye {total} lead{total === 1 ? "" : "s"} (sab dibbon mein)
+        </p>
+      )}
+      {createdToday && (
+        <button type="button" onClick={clearToday} className="mb-3 inline-flex items-center gap-1 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+          Sirf aaj aayi leads <X className="h-3 w-3" />
+        </button>
+      )}
+
+      {/* List */}
+      {query.isLoading ? (
+        <div className="space-y-3">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-40 w-full rounded-2xl" />
+          ))}
+        </div>
+      ) : leads.length === 0 ? (
+        <EmptyState
+          title={search ? "Koi lead nahi mili" : tab === "fresh" ? "Sab leads ko call ho gayi 🎉" : "Yahan abhi koi lead nahi"}
+          description={search ? "Number ya naam dobara check karein" : tab === "fresh" ? "Nayi lead aate hi yahan dikhegi." : undefined}
+        />
+      ) : (
+        <div className="space-y-3">
+          {leads.map((l, i) => (
+            <LeadCard key={l.id} lead={l} index={i} />
+          ))}
+          {query.hasNextPage && (
+            <Button variant="outline" className="w-full" loading={query.isFetchingNextPage} onClick={() => query.fetchNextPage()}>
+              Aur dikhayein ({total - leads.length} baaki)
             </Button>
-            {can("leads", "delete") && (
-              <Button size="sm" variant="destructive" onClick={() => setBulkDeleteOpen(true)}>
-                Delete
-              </Button>
-            )}
-          </div>
+          )}
         </div>
       )}
-
-      <DataTable
-        columns={columns}
-        rows={data?.items ?? []}
-        rowKey={(l) => l.id}
-        loading={isLoading}
-        onRowClick={(l) => navigate(`/leads/${l.id}`)}
-        sortBy={filters.sortBy}
-        sortOrder={filters.sortOrder}
-        onSort={onSort}
-        selectable={can("leads", "update")}
-        selected={selected}
-        onSelectChange={setSelected}
-        meta={data?.meta}
-        onPageChange={(page) => setFilters((f) => ({ ...f, page }))}
-        emptyTitle="No leads found"
-        emptyDescription="Try adjusting filters, or add your first lead."
-      />
 
       <QuickAddLead
         open={addOpen}
         brokerId={brokerParam}
         onClose={() => {
           setAddOpen(false);
-          if (urlParams.has("new") || urlParams.has("broker")) setUrlParams({}, { replace: true });
+          if (params.get("new") || params.get("broker")) {
+            const next = new URLSearchParams(params);
+            next.delete("new");
+            next.delete("broker");
+            setParams(next, { replace: true });
+          }
+          refresh();
         }}
       />
-
-      <Dialog
-        open={bulkAssignOpen}
-        onClose={() => setBulkAssignOpen(false)}
-        title={`Assign ${selected.size} leads`}
-      >
-        <div className="space-y-4">
-          <Select value={bulkAssignee} onChange={(e) => setBulkAssignee(e.target.value)} aria-label="Choose assignee">
-            <option value="">Choose team member…</option>
-            {users?.map((u) => (
-              <option key={u.id} value={u.id}>{u.name} ({u.role.name})</option>
-            ))}
-          </Select>
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setBulkAssignOpen(false)}>Cancel</Button>
-            <Button
-              disabled={!bulkAssignee}
-              loading={bulkAction.isPending}
-              onClick={() =>
-                bulkAction.mutate({ ids: [...selected], action: "assign", assignedToId: bulkAssignee })
-              }
-            >
-              <UsersRound className="h-4 w-4" /> Assign
-            </Button>
-          </div>
-        </div>
-      </Dialog>
-
-      <ConfirmDialog
-        open={bulkDeleteOpen}
-        onClose={() => setBulkDeleteOpen(false)}
-        onConfirm={() => bulkAction.mutate({ ids: [...selected], action: "delete" })}
-        loading={bulkAction.isPending}
-        title={`Delete ${selected.size} leads?`}
-        description="Leads are soft-deleted and their history is preserved in the audit log."
-      />
     </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+const INTEREST_STEPS = ["interested", "follow-up", "site visit", "negotiation"];
+const STEP_LABEL: Record<string, string> = {
+  interested: "Interested",
+  "follow-up": "Follow-up",
+  "site visit": "Site visit",
+  negotiation: "Negotiation",
+};
+
+export function LeadCard({ lead, index = 0 }: { lead: InboxLead; index?: number }) {
+  const navigate = useNavigate();
+  const toast = useToast();
+  const refresh = useRefreshLeads();
+  const { data: statuses } = useLeadStatuses();
+  const generic = isGenericName(lead.name);
+  const meta = BUCKET_META[lead.bucket];
+  const quick = toQuickLead(lead);
+  const waNumber = `91${lead.mobile.replace(/\D/g, "").slice(-10)}`;
+  const statusByName = (n: string) => statuses?.find((s) => s.name.trim().toLowerCase() === n);
+
+  const setStatus = useMutation({
+    mutationFn: async (statusId: string) => api.patch(`/leads/${lead.id}`, { statusId }),
+    onSuccess: () => refresh(lead.id),
+    onError: (e) => toast.error("Status nahi badla", errorMessage(e)),
+  });
+  const restore = () => {
+    const s = statusByName("new") ?? statusByName("contacted");
+    if (s) setStatus.mutate(s.id, { onSuccess: () => toast.success("Wapas “Call ho gayi” mein aa gayi") });
+  };
+
+  const due = lead.nextFollowUp ? new Date(lead.nextFollowUp.dueAt) : null;
+  const overdue = due ? due.getTime() < Date.now() : false;
+
+  return (
+    <div
+      className="animate-pop-in overflow-hidden rounded-2xl border bg-card shadow-soft"
+      style={{ animationDelay: `${Math.min(index, 8) * 35}ms`, borderLeft: `4px solid ${meta.color}` }}
+    >
+      {/* Tap the top half to open the lead */}
+      <Link to={`/leads/${lead.id}`} className="block p-4 pb-3 active:bg-muted/50">
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-lg font-extrabold tracking-wide">{prettyMobile(lead.mobile)}</p>
+            <p className={cn("truncate text-sm", generic ? "italic text-muted-foreground" : "font-semibold")}>
+              {generic ? "Naam nahi pata" : lead.name}
+            </p>
+          </div>
+          <div className="flex shrink-0 flex-col items-end gap-1">
+            <Badge color={lead.source.color}>{lead.source.name}</Badge>
+            <span className="text-[11px] text-muted-foreground">Aayi {agoHi(lead.createdAt)}</span>
+          </div>
+          <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-muted-foreground" />
+        </div>
+
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+          {lead.project && <span className="rounded-md bg-muted px-2 py-0.5 font-medium">🏘️ {lead.project.name}</span>}
+          {lead.assignedTo && <span className="rounded-md bg-muted px-2 py-0.5">👤 {lead.assignedTo.name.split(" ")[0]}</span>}
+          {lead.bucket === "interested" || lead.bucket === "booked" ? (
+            <span className="rounded-md px-2 py-0.5 font-semibold" style={{ background: `${lead.status.color}1A`, color: lead.status.color }}>
+              {lead.status.name}
+            </span>
+          ) : null}
+        </div>
+
+        {/* Like a phone's call log */}
+        {lead.lastCalledAt && (
+          <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+            <PhoneCall className="h-3.5 w-3.5" />
+            Call kiya · {callTime(lead.lastCalledAt)}
+            {lead.callCount > 1 && <span className="font-normal text-muted-foreground">({lead.callCount} baar)</span>}
+          </p>
+        )}
+        {due && lead.bucket !== "not_interested" && lead.bucket !== "junk" && (
+          <p className={cn("mt-1 flex items-center gap-1.5 text-xs font-semibold", overdue ? "text-red-600" : "text-amber-700 dark:text-amber-400")}>
+            <CalendarClock className="h-3.5 w-3.5" />
+            {overdue ? "Follow-up chhoot gaya · " : "Follow-up · "}
+            {callTime(due)}
+          </p>
+        )}
+        {(lead.bucket === "not_interested" || lead.bucket === "junk") && lead.lostReason && (
+          <p className="mt-2 text-xs text-muted-foreground">
+            Reason: <span className="font-medium text-foreground">{lead.lostReason}</span>
+          </p>
+        )}
+      </Link>
+
+      {/* Actions */}
+      <div className="border-t bg-muted/30 p-3">
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => startTrackedCall(lead)}
+            className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 text-base font-bold text-white shadow-sm transition hover:bg-emerald-700 active:scale-[0.97]"
+          >
+            <Phone className="h-5 w-5" /> {lead.lastCalledAt ? "Dobara call" : "Call karein"}
+          </button>
+          <a
+            href={`https://wa.me/${waNumber}`}
+            target="_blank"
+            rel="noreferrer"
+            aria-label="WhatsApp"
+            className="flex h-12 w-12 items-center justify-center rounded-xl border bg-card text-[#25D366] transition active:scale-95"
+          >
+            <MessageCircle className="h-5 w-5" />
+          </a>
+        </div>
+
+        {(lead.bucket === "fresh" || lead.bucket === "called") && (
+          <div className="mt-2 grid grid-cols-3 gap-2">
+            <ResultBtn tone="green" icon={<ThumbsUp className="h-4 w-4" />} label="Interested" onClick={() => openLeadAction({ kind: "interested", lead: quick })} />
+            <ResultBtn tone="amber" icon={<ThumbsDown className="h-4 w-4" />} label="Not Int." onClick={() => openLeadAction({ kind: "not_interested", lead: quick })} />
+            <ResultBtn tone="slate" icon={<Ban className="h-4 w-4" />} label="Junk" onClick={() => openLeadAction({ kind: "junk", lead: quick })} />
+          </div>
+        )}
+
+        {lead.bucket === "interested" && (
+          <>
+            <div className="no-scrollbar mt-2 flex gap-1.5 overflow-x-auto">
+              {INTEREST_STEPS.map((n) => {
+                const s = statusByName(n);
+                if (!s) return null;
+                const active = s.id === lead.statusId;
+                return (
+                  <button
+                    key={n}
+                    type="button"
+                    disabled={active || setStatus.isPending}
+                    onClick={() => setStatus.mutate(s.id)}
+                    className={cn(
+                      "shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition active:scale-95",
+                      active ? "border-emerald-600 bg-emerald-600 text-white" : "bg-card hover:bg-muted"
+                    )}
+                  >
+                    {STEP_LABEL[n]}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <Button variant="outline" size="sm" className="h-9" onClick={() => openLeadAction({ kind: "interested", lead: quick })}>
+                ✏️ Details / Follow-up
+              </Button>
+              <Button variant="outline" size="sm" className="h-9" onClick={() => openLeadAction({ kind: "not_interested", lead: quick })}>
+                👎 Mana kar diya
+              </Button>
+            </div>
+          </>
+        )}
+
+        {(lead.bucket === "not_interested" || lead.bucket === "junk") && (
+          <Button variant="outline" size="sm" className="mt-2 h-9 w-full" loading={setStatus.isPending} onClick={restore}>
+            <RotateCcw className="h-4 w-4" /> Wapas laayen
+          </Button>
+        )}
+
+        {lead.bucket === "booked" && (
+          <Button variant="outline" size="sm" className="mt-2 h-9 w-full" onClick={() => navigate(`/leads/${lead.id}`)}>
+            Booking details dekhein
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const RESULT_TONES = {
+  green: "border-emerald-500/40 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10",
+  amber: "border-amber-500/40 text-amber-700 dark:text-amber-400 hover:bg-amber-500/10",
+  slate: "border-slate-400/50 text-slate-600 dark:text-slate-300 hover:bg-slate-500/10",
+};
+
+function ResultBtn({ tone, icon, label, onClick }: { tone: keyof typeof RESULT_TONES; icon: React.ReactNode; label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn("flex h-10 items-center justify-center gap-1.5 rounded-xl border-2 bg-card text-xs font-bold transition active:scale-95", RESULT_TONES[tone])}
+    >
+      {icon}
+      {label}
+    </button>
   );
 }

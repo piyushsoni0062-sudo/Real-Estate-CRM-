@@ -40,6 +40,7 @@ import {
   Dialog,
 } from "@/components/ui/primitives";
 import { useLeadStatuses } from "@/lib/lookups";
+import { BUCKET_META, useBucketCounts, type Bucket } from "@/features/leads/LeadsPage";
 import { useAuth } from "@/lib/auth";
 
 interface DashboardData {
@@ -94,14 +95,10 @@ interface DashboardData {
 }
 
 const CARD_DEFS = [
-  { key: "todaysLeads", label: "Today's Leads", icon: Sparkles, color: "text-blue-600 bg-blue-600/10" },
-  { key: "newLeads", label: "New Leads", icon: UsersRound, color: "text-violet-600 bg-violet-600/10" },
-  { key: "openFollowUps", label: "Open Follow-ups", icon: PhoneCall, color: "text-amber-600 bg-amber-600/10" },
-  { key: "siteVisitsToday", label: "Site Visits Today", icon: CalendarCheck, color: "text-orange-600 bg-orange-600/10" },
-  { key: "bookings", label: "Bookings (month)", icon: Banknote, color: "text-emerald-600 bg-emerald-600/10" },
-  { key: "revenue", label: "Revenue (month)", icon: Wallet, color: "text-green-600 bg-green-600/10", money: true },
-  { key: "pendingTasks", label: "Pending Tasks", icon: CheckSquare, color: "text-rose-600 bg-rose-600/10" },
-  { key: "presentEmployees", label: "Present Today", icon: UserCheck, color: "text-cyan-600 bg-cyan-600/10" },
+  { key: "todaysLeads", label: "Aaj aayi leads (sab team)", icon: Sparkles, color: "text-blue-600 bg-blue-600/10" },
+  { key: "bookings", label: "Bookings (is mahine)", icon: Banknote, color: "text-emerald-600 bg-emerald-600/10" },
+  { key: "revenue", label: "Revenue (is mahine)", icon: Wallet, color: "text-green-600 bg-green-600/10", money: true },
+  { key: "presentEmployees", label: "Aaj office mein", icon: UserCheck, color: "text-cyan-600 bg-cyan-600/10" },
 ] as const;
 
 export default function DashboardPage() {
@@ -109,6 +106,8 @@ export default function DashboardPage() {
   // Revenue and deal amounts are admin-only.
   const money = can("payments", "manage");
   const cardDefs = CARD_DEFS.filter((d) => money || !("money" in d && d.money));
+  // Charts and business totals are for people who see every lead (admins, managers).
+  const overview = can("leads", "view_all");
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["dashboard"],
     queryFn: async () => (await api.get<ApiResponse<DashboardData>>("/dashboard")).data.data,
@@ -149,9 +148,118 @@ export default function DashboardPage() {
     <div className="animate-fade-in">
       <PageHeader
         title={`Namaste, ${user?.name.split(" ")[0]} 👋`}
-        description="Here's what's happening across your business today."
+        description="Aaj ka kaam neeche step by step hai — upar se shuru karein."
       />
 
+      <TodaySteps openFollowUps={data?.cards.openFollowUps} siteVisitsToday={data?.cards.siteVisitsToday} pendingTasks={data?.cards.pendingTasks} onFollowUps={() => setFollowUpsOpen(true)} />
+
+      <LeadHealth />
+
+      <FollowUpsDialog open={followUpsOpen} onClose={() => setFollowUpsOpen(false)} />
+
+      {/* Lists */}
+      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+        <Card>
+          <CardHeader>
+            <CardTitle>📞 Aane wale follow-ups</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-1">
+            {isLoading ? (
+              <ListSkeleton />
+            ) : data!.lists.upcomingFollowUps.length === 0 ? (
+              <p className="py-4 text-sm text-muted-foreground">No pending follow-ups.</p>
+            ) : (
+              data!.lists.upcomingFollowUps.map((f) => (
+                <Link
+                  key={f.id}
+                  to={`/leads/${f.lead.id}`}
+                  className="flex items-center justify-between gap-2 rounded-lg px-2 py-2 transition-colors hover:bg-muted"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{f.lead.name}</p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {f.notes ?? f.lead.mobile} · {f.assignedTo.name}
+                    </p>
+                  </div>
+                  <Badge color="#F59E0B">{formatDateTime(f.dueAt)}</Badge>
+                </Link>
+              ))
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>✅ Aaj ke tasks</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-1">
+            {isLoading ? (
+              <ListSkeleton />
+            ) : data!.lists.todaysTasks.length === 0 ? (
+              <p className="py-4 text-sm text-muted-foreground">No tasks due today.</p>
+            ) : (
+              data!.lists.todaysTasks.map((t) => (
+                <Link
+                  key={t.id}
+                  to="/tasks"
+                  className="flex items-center justify-between gap-2 rounded-lg px-2 py-2 transition-colors hover:bg-muted"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{t.title}</p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {t.assignedTo?.name ?? "Unassigned"}
+                    </p>
+                  </div>
+                  <Badge
+                    color={
+                      t.priority === "URGENT"
+                        ? "#EF4444"
+                        : t.priority === "HIGH"
+                          ? "#F97316"
+                          : "#64748B"
+                    }
+                  >
+                    {t.priority}
+                  </Badge>
+                </Link>
+              ))
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>🕒 Haal ki activity</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-1">
+            {isLoading ? (
+              <ListSkeleton />
+            ) : (
+              data!.lists.latestActivities.map((a) => (
+                <div key={a.id} className="rounded-lg px-2 py-2">
+                  <p className="truncate text-sm">
+                    <span className="font-medium">{a.user?.name ?? "System"}</span>{" "}
+                    <span className="text-muted-foreground">— {a.title}</span>
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {a.lead && (
+                      <Link to={`/leads/${a.lead.id}`} className="text-primary hover:underline">
+                        {a.lead.name}
+                      </Link>
+                    )}{" "}
+                    · {timeAgo(a.createdAt)}
+                  </p>
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+
+      {overview && (
+        <>
+          <h2 className="mb-3 mt-8 flex items-center gap-2 text-lg font-bold">📊 Business overview <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">Sirf admin</span></h2>
       {/* Stat cards */}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         {cardDefs.map((def) => (
@@ -185,8 +293,6 @@ export default function DashboardPage() {
           </Card>
         ))}
       </div>
-
-      <FollowUpsDialog open={followUpsOpen} onClose={() => setFollowUpsOpen(false)} />
 
       {/* Charts row 1 */}
       <div className={`mt-6 grid gap-4 ${money ? "lg:grid-cols-3" : "lg:grid-cols-2"}`}>
@@ -384,105 +490,6 @@ export default function DashboardPage() {
         </Card>
       </div>
 
-      {/* Lists */}
-      <div className="mt-4 grid gap-4 lg:grid-cols-3">
-        <Card>
-          <CardHeader>
-            <CardTitle>Upcoming Follow-ups</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-1">
-            {isLoading ? (
-              <ListSkeleton />
-            ) : data!.lists.upcomingFollowUps.length === 0 ? (
-              <p className="py-4 text-sm text-muted-foreground">No pending follow-ups.</p>
-            ) : (
-              data!.lists.upcomingFollowUps.map((f) => (
-                <Link
-                  key={f.id}
-                  to={`/leads/${f.lead.id}`}
-                  className="flex items-center justify-between gap-2 rounded-lg px-2 py-2 transition-colors hover:bg-muted"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{f.lead.name}</p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {f.notes ?? f.lead.mobile} · {f.assignedTo.name}
-                    </p>
-                  </div>
-                  <Badge color="#F59E0B">{formatDateTime(f.dueAt)}</Badge>
-                </Link>
-              ))
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Today's Tasks</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-1">
-            {isLoading ? (
-              <ListSkeleton />
-            ) : data!.lists.todaysTasks.length === 0 ? (
-              <p className="py-4 text-sm text-muted-foreground">No tasks due today.</p>
-            ) : (
-              data!.lists.todaysTasks.map((t) => (
-                <Link
-                  key={t.id}
-                  to="/tasks"
-                  className="flex items-center justify-between gap-2 rounded-lg px-2 py-2 transition-colors hover:bg-muted"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{t.title}</p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {t.assignedTo?.name ?? "Unassigned"}
-                    </p>
-                  </div>
-                  <Badge
-                    color={
-                      t.priority === "URGENT"
-                        ? "#EF4444"
-                        : t.priority === "HIGH"
-                          ? "#F97316"
-                          : "#64748B"
-                    }
-                  >
-                    {t.priority}
-                  </Badge>
-                </Link>
-              ))
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Latest Activity</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-1">
-            {isLoading ? (
-              <ListSkeleton />
-            ) : (
-              data!.lists.latestActivities.map((a) => (
-                <div key={a.id} className="rounded-lg px-2 py-2">
-                  <p className="truncate text-sm">
-                    <span className="font-medium">{a.user?.name ?? "System"}</span>{" "}
-                    <span className="text-muted-foreground">— {a.title}</span>
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {a.lead && (
-                      <Link to={`/leads/${a.lead.id}`} className="text-primary hover:underline">
-                        {a.lead.name}
-                      </Link>
-                    )}{" "}
-                    · {timeAgo(a.createdAt)}
-                  </p>
-                </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
       {/* Recent bookings */}
       <Card className="mt-4">
         <CardHeader>
@@ -519,6 +526,8 @@ export default function DashboardPage() {
           )}
         </CardContent>
       </Card>
+        </>
+      )}
     </div>
   );
 }
@@ -586,5 +595,148 @@ function FollowUpsDialog({ open, onClose }: { open: boolean; onClose: () => void
         </ul>
       )}
     </Dialog>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Today's work, one step after another                                */
+/* ------------------------------------------------------------------ */
+
+function TodaySteps({
+  openFollowUps,
+  siteVisitsToday,
+  pendingTasks,
+  onFollowUps,
+}: {
+  openFollowUps?: number;
+  siteVisitsToday?: number;
+  pendingTasks?: number;
+  onFollowUps: () => void;
+}) {
+  const navigate = useNavigate();
+  const { data: counts } = useBucketCounts();
+  const steps = [
+    {
+      n: 1,
+      title: "Nayi leads ko call karein",
+      hint: "Jinko abhi tak call nahi hui",
+      count: counts?.fresh,
+      color: "#2563EB",
+      icon: "📞",
+      go: () => navigate("/leads?tab=fresh"),
+    },
+    {
+      n: 2,
+      title: "Call ka result daalein",
+      hint: "Call ho gayi — Interested / Not Interested / Junk chunein",
+      count: counts?.called,
+      color: "#7C3AED",
+      icon: "☎️",
+      go: () => navigate("/leads?tab=called"),
+    },
+    {
+      n: 3,
+      title: "Follow-up calls karein",
+      hint: "Jinko dobara call karna hai",
+      count: openFollowUps,
+      color: "#D97706",
+      icon: "🔁",
+      go: onFollowUps,
+    },
+    {
+      n: 4,
+      title: "Aaj ki site visits",
+      hint: "Customer ko site dikhani hai",
+      count: siteVisitsToday,
+      color: "#EA580C",
+      icon: "📍",
+      go: () => navigate("/site-visits?day=today"),
+    },
+    {
+      n: 5,
+      title: "Baaki tasks",
+      hint: "Team ke diye hue kaam",
+      count: pendingTasks,
+      color: "#E11D48",
+      icon: "✅",
+      go: () => navigate("/tasks"),
+    },
+  ];
+  return (
+    <section className="mb-6">
+      <h2 className="mb-3 text-lg font-bold">Aaj ka kaam</h2>
+      <ol className="space-y-2.5">
+        {steps.map((s, i) => {
+          const done = s.count === 0;
+          return (
+            <li key={s.n} className="animate-pop-in" style={{ animationDelay: `${i * 50}ms` }}>
+              <button
+                type="button"
+                onClick={s.go}
+                className="flex w-full items-center gap-3 rounded-2xl border bg-card p-3.5 text-left shadow-soft transition hover:shadow-md active:scale-[0.99]"
+              >
+                <span
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-xl"
+                  style={{ background: `${s.color}1A` }}
+                  aria-hidden
+                >
+                  {done ? "✔️" : s.icon}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[11px] font-bold uppercase tracking-wide" style={{ color: s.color }}>
+                    Step {s.n}
+                  </span>
+                  <span className="block font-semibold leading-tight">{s.title}</span>
+                  <span className="block truncate text-xs text-muted-foreground">{done ? "Sab ho gaya 👍" : s.hint}</span>
+                </span>
+                <span
+                  className="min-w-[2.75rem] rounded-xl px-2 py-1.5 text-center text-xl font-extrabold"
+                  style={done ? undefined : { background: s.color, color: "white" }}
+                >
+                  {s.count ?? "–"}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+/** Where all of the viewer's leads stand. */
+function LeadHealth() {
+  const navigate = useNavigate();
+  const { data: counts } = useBucketCounts();
+  const tiles: Bucket[] = ["interested", "booked", "not_interested", "junk"];
+  return (
+    <section className="mb-6">
+      <div className="mb-3 flex items-baseline justify-between">
+        <h2 className="text-lg font-bold">Meri leads ka haal</h2>
+        <span className="text-sm text-muted-foreground">Kul {counts?.all ?? "–"}</span>
+      </div>
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+        {tiles.map((b) => {
+          const m = BUCKET_META[b];
+          return (
+            <button
+              key={b}
+              type="button"
+              onClick={() => navigate(`/leads?tab=${b}`)}
+              className="rounded-2xl border bg-card p-3 text-left shadow-soft transition hover:shadow-md active:scale-[0.98]"
+              style={{ borderTop: `3px solid ${m.color}` }}
+            >
+              <span className="text-lg" aria-hidden>
+                {m.emoji}
+              </span>
+              <p className="mt-1 text-2xl font-extrabold" style={{ color: m.color }}>
+                {counts?.[b] ?? "–"}
+              </p>
+              <p className="text-xs font-medium text-muted-foreground">{m.label}</p>
+            </button>
+          );
+        })}
+      </div>
+    </section>
   );
 }

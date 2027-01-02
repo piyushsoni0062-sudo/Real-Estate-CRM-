@@ -194,6 +194,8 @@ model Lead {
   broker       Broker?          @relation(fields: [brokerId], references: [id], onDelete: SetNull)
   score        Int              @default(0)
   lostReason   String?          @db.Text
+  lastCalledAt DateTime?
+  callCount    Int              @default(0)
   customFields Json?
   deletedAt    DateTime?
   createdById  String?
@@ -218,6 +220,7 @@ model Lead {
   @@index([assignedToId])
   @@index([deletedAt])
   @@index([createdAt])
+  @@index([lastCalledAt])
 }
 
 model LeadActivity {

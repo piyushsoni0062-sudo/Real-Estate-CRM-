@@ -9,6 +9,7 @@ import { ApiError, asyncHandler } from "../../middleware/error";
 import { buildOrderBy, paginated, paginationQuery, toSkipTake } from "../../utils/pagination";
 import { leadIdParam, scopedLeadWhere } from "../../utils/leadScope";
 import { logAudit, notify, notifyRoles, LEAD_ALERT_ROLES } from "../../utils/audit";
+import { BUCKETS, bucketOf, bucketWhere, statusGroups, type Bucket } from "./buckets";
 
 const router = Router();
 router.use(requireAuth);
@@ -48,6 +49,7 @@ const leadBody = z.object({
 });
 
 const listQuery = paginationQuery.extend({
+  bucket: z.enum(BUCKETS).optional(),
   statusId: z.string().optional(),
   sourceId: z.string().optional(),
   stageId: z.string().optional(),
@@ -140,17 +142,49 @@ router.get(
   validate({ query: listQuery }),
   asyncHandler(async (req, res) => {
     const q = req.query as unknown as z.infer<typeof listQuery>;
-    const where = scopedLeadWhere(req.user!, listWhere(q));
+    const groups = await statusGroups();
+    const base = listWhere(q);
+    const where = scopedLeadWhere(req.user!, q.bucket ? { AND: [base, bucketWhere(q.bucket, groups)] } : base);
     const [items, total] = await Promise.all([
       prisma.lead.findMany({
         where,
-        include,
-        orderBy: buildOrderBy(q, ["createdAt", "updatedAt", "name", "score"]),
+        include: {
+          ...include,
+          followUps: {
+            where: { status: "PENDING" },
+            orderBy: { dueAt: "asc" },
+            take: 1,
+            select: { id: true, dueAt: true, notes: true },
+          },
+        },
+        orderBy: buildOrderBy(q, ["createdAt", "updatedAt", "name", "score", "lastCalledAt"]),
         ...toSkipTake(q),
       }),
       prisma.lead.count({ where }),
     ]);
-    res.json({ success: true, data: paginated(items, total, q) });
+    const withBucket = items.map(({ followUps, ...l }) => ({
+      ...l,
+      bucket: bucketOf(l.statusId, l.lastCalledAt, groups),
+      nextFollowUp: followUps[0] ?? null,
+    }));
+    res.json({ success: true, data: paginated(withBucket, total, q) });
+  })
+);
+
+// ---- GET /api/leads/buckets — how many of the viewer's leads sit in each bucket ----
+router.get(
+  "/buckets",
+  requirePermission("leads", "view"),
+  validate({ query: listQuery }),
+  asyncHandler(async (req, res) => {
+    const q = req.query as unknown as z.infer<typeof listQuery>;
+    const groups = await statusGroups();
+    const base = listWhere({ ...q, bucket: undefined });
+    const counts = await Promise.all(
+      BUCKETS.map((b) => prisma.lead.count({ where: scopedLeadWhere(req.user!, { AND: [base, bucketWhere(b, groups)] }) }))
+    );
+    const data = Object.fromEntries(BUCKETS.map((b, i) => [b, counts[i]])) as Record<Bucket, number>;
+    res.json({ success: true, data: { ...data, all: counts.reduce((a, n) => a + n, 0) } });
   })
 );
 
@@ -533,6 +567,123 @@ router.delete(
 );
 
 // ---- Log an interaction (call / whatsapp / email) on the timeline ----
+// ---- POST /api/leads/:id/call-started — the Call button was tapped ----
+// Marks the lead as called at once (like a phone's call log), even if the
+// caller never comes back to record the result.
+router.post(
+  "/:id/call-started",
+  requirePermission("leads", "update"),
+  asyncHandler(async (req, res) => {
+    const lead = await prisma.lead.update({
+      where: { id: req.params.id },
+      data: { lastCalledAt: new Date(), callCount: { increment: 1 } },
+      select: { id: true, lastCalledAt: true, callCount: true },
+    });
+    const activity = await prisma.leadActivity.create({
+      data: { leadId: lead.id, userId: req.user!.id, type: "CALL", title: "📞 Call kiya", meta: { dialed: true } },
+    });
+    res.status(201).json({ success: true, data: { ...lead, activityId: activity.id } });
+  })
+);
+
+const OUTCOMES = ["INTERESTED", "NOT_INTERESTED", "JUNK", "NO_ANSWER"] as const;
+const OUTCOME_TEXT: Record<(typeof OUTCOMES)[number], string> = {
+  INTERESTED: "Interested",
+  NOT_INTERESTED: "Not Interested",
+  JUNK: "Junk",
+  NO_ANSWER: "Call nahi utha",
+};
+
+// ---- POST /api/leads/:id/outcome — one-tap result: Interested / Not Interested / Junk / No answer ----
+router.post(
+  "/:id/outcome",
+  requirePermission("leads", "update"),
+  validate({
+    body: z.object({
+      outcome: z.enum(OUTCOMES),
+      reason: z.string().max(500).optional(),
+      note: z.string().max(2000).optional(),
+      durationSec: z.coerce.number().int().min(0).max(6 * 3600).optional(),
+      followUpAt: z.coerce.date().optional(),
+      activityId: z.string().optional(),
+    }),
+  }),
+  asyncHandler(async (req, res) => {
+    const { outcome, reason, note, durationSec, followUpAt, activityId } = req.body as {
+      outcome: (typeof OUTCOMES)[number];
+      reason?: string;
+      note?: string;
+      durationSec?: number;
+      followUpAt?: Date;
+      activityId?: string;
+    };
+    const before = await prisma.lead.findFirst({
+      where: { id: req.params.id, deletedAt: null },
+      include: { status: true },
+    });
+    if (!before) throw ApiError.notFound("Lead not found");
+    const groups = await statusGroups();
+
+    // Status to move to. Interested keeps a lead already further along (Site Visit, Negotiation…).
+    let statusId: string | undefined;
+    if (outcome === "INTERESTED" && !groups.interested.includes(before.statusId)) statusId = groups.byName("interested");
+    if (outcome === "NOT_INTERESTED") statusId = groups.not_interested[0];
+    if (outcome === "JUNK") statusId = groups.junk[0];
+    if (outcome === "NO_ANSWER" && groups.fresh.includes(before.statusId)) statusId = undefined;
+    if ((outcome === "NOT_INTERESTED" || outcome === "JUNK") && !statusId) {
+      throw ApiError.badRequest(`"${OUTCOME_TEXT[outcome]}" status is missing — add it in Settings`);
+    }
+
+    const lead = await prisma.lead.update({
+      where: { id: before.id },
+      data: {
+        ...(statusId && { statusId }),
+        ...((outcome === "NOT_INTERESTED" || outcome === "JUNK") && { lostReason: reason || null }),
+        ...(outcome === "INTERESTED" && { lostReason: null }),
+        updatedById: req.user!.id,
+      },
+      include,
+    });
+
+    // Put the result on the call that was just made, or log a new entry.
+    const fromCall = !!activityId || durationSec !== undefined || outcome === "NO_ANSWER";
+    const title = `${fromCall ? "Call" : "Result"} · ${OUTCOME_TEXT[outcome]}${durationSec ? ` · ${Math.floor(durationSec / 60)}m ${durationSec % 60}s` : ""}`;
+    const description = [reason && `Reason: ${reason}`, note].filter(Boolean).join("\n") || undefined;
+    const recent = activityId
+      ? await prisma.leadActivity.findFirst({ where: { id: activityId, leadId: lead.id, type: "CALL" } })
+      : null;
+    if (recent) {
+      await prisma.leadActivity.update({
+        where: { id: recent.id },
+        data: { title, description, meta: { dialed: true, outcome, durationSec, tracked: durationSec !== undefined } },
+      });
+    } else {
+      await addActivity(lead.id, req.user!.id, outcome === "NO_ANSWER" ? "CALL" : "NOTE", title, description, { outcome, durationSec });
+    }
+    if (statusId && statusId !== before.statusId) {
+      await addActivity(lead.id, req.user!.id, "STATUS_CHANGE", `Status changed: ${before.status.name} → ${lead.status.name}`);
+    }
+    // A closed lead needs no more reminders.
+    if (outcome === "NOT_INTERESTED" || outcome === "JUNK") {
+      await prisma.followUp.updateMany({ where: { leadId: lead.id, status: "PENDING" }, data: { status: "CANCELLED" } });
+    }
+    if (followUpAt && followUpAt.getTime() > Date.now() - 60_000) {
+      await prisma.followUp.create({
+        data: {
+          leadId: lead.id,
+          assignedToId: lead.assignedToId ?? req.user!.id,
+          dueAt: followUpAt,
+          notes: (note || (outcome === "NO_ANSWER" ? "Dobara call karein" : "Follow-up call")).slice(0, 1000),
+          createdById: req.user!.id,
+        },
+      });
+      await addActivity(lead.id, req.user!.id, "FOLLOWUP", "Follow-up scheduled", note);
+    }
+    logAudit(req, "UPDATE", "Lead", lead.id, { statusId: before.statusId }, { outcome, reason });
+    res.json({ success: true, data: { ...lead, bucket: bucketOf(lead.statusId, lead.lastCalledAt, groups) } });
+  })
+);
+
 router.post(
   "/:id/interactions",
   requirePermission("leads", "update"),
@@ -556,8 +707,10 @@ router.post(
         ? { durationSec, outcome, ai, tracked: durationSec !== undefined }
         : undefined;
     await addActivity(req.params.id, req.user!.id, type, title, description, meta);
-    // Touch updatedAt so the lead shows as recently worked on
-    await prisma.lead.update({ where: { id: req.params.id }, data: {} }).catch(() => undefined);
+    // Touch updatedAt so the lead shows as recently worked on; a logged call also marks it called.
+    await prisma.lead
+      .update({ where: { id: req.params.id }, data: type === "CALL" ? { lastCalledAt: new Date() } : {} })
+      .catch(() => undefined);
     res.status(201).json({ success: true, message: "Interaction logged" });
   })
 );

@@ -34,9 +34,17 @@ export default {
       },
       keyframes: {
         "fade-in": { from: { opacity: "0", transform: "translateY(4px)" }, to: { opacity: "1", transform: "none" } },
+        // Sheets swing up towards the viewer, tilted back in 3D.
+        "sheet-in": {
+          from: { opacity: "0", transform: "perspective(1200px) translateY(60px) rotateX(-28deg) scale(0.94)" },
+          to: { opacity: "1", transform: "perspective(1200px) translateY(0) rotateX(0) scale(1)" },
+        },
+        "pop-in": { "0%": { transform: "scale(0.9)", opacity: "0" }, "70%": { transform: "scale(1.03)" }, "100%": { transform: "scale(1)", opacity: "1" } },
       },
       animation: {
         "fade-in": "fade-in 200ms ease-out",
+        "sheet-in": "sheet-in 420ms cubic-bezier(0.2, 0.9, 0.25, 1.15)",
+        "pop-in": "pop-in 260ms ease-out both",
       },
     },
   },
