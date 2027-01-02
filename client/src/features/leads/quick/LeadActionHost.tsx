@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Ban, CalendarClock, MapPin, Mic, MicOff, PhoneOff, ThumbsDown, ThumbsUp, X } from "lucide-react";
+import { Ban, CalendarClock, CheckCircle2, MapPin, Smartphone, Mic, MicOff, PhoneOff, ThumbsDown, ThumbsUp, X } from "lucide-react";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useLeadStatuses, useProjectsList } from "@/lib/lookups";
@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { useToast } from "@/components/ui/toast";
 import { Button, Input, Label, Select, Textarea } from "@/components/ui/primitives";
 import { formatDuration, useDictation } from "../CallTracker";
+import { saveToPhone } from "./phoneContacts";
 import {
   closeLeadAction,
   FOLLOW_UP_PRESETS,
@@ -391,6 +392,7 @@ function InterestedSheet({ a }: { a: LeadAction }) {
   const [next, setNext] = useState<"followup" | "visit">("followup");
   const [when, setWhen] = useState("tomorrow");
   const [custom, setCustom] = useState("");
+  const [saved, setSaved] = useState(false);
 
   const save = useMutation({
     mutationFn: async () => {
@@ -427,11 +429,24 @@ function InterestedSheet({ a }: { a: LeadAction }) {
     },
     onSuccess: () => {
       refresh(a.lead.id);
-      toast.success("Interested lead save ho gayi 🎉", next === "visit" ? "Site visit fix ho gayi" : "Follow-up reminder lag gaya");
-      closeLeadAction();
+      // Next: one tap to put the same contact in the phone too.
+      setSaved(true);
     },
     onError: (e) => toast.error("Save nahi hua", errorMessage(e)),
   });
+
+  if (saved) {
+    const projectName = projects?.find((p) => p.id === projectId)?.name ?? null;
+    return (
+      <SavedToPhoneStep
+        a={a}
+        name={name.trim() || a.lead.name}
+        projectName={projectName}
+        note={[budgetLakh && `Budget ₹${budgetLakh} L`, size, note.trim()].filter(Boolean).join(" · ")}
+        message={next === "visit" ? "Site visit fix ho gayi" : "Follow-up reminder lag gaya"}
+      />
+    );
+  }
 
   return (
     <Sheet title="👍 Interested" subtitle={<LeadTitle a={a} />} onClose={closeLeadAction} accent="#10B981">
@@ -515,6 +530,61 @@ function InterestedSheet({ a }: { a: LeadAction }) {
         <Button className="h-12 w-full text-base" variant="success" loading={save.isPending} onClick={() => save.mutate()}>
           Save karein
         </Button>
+      </div>
+    </Sheet>
+  );
+}
+
+/** After saving an interested lead: CRM is done, now the phone's address book. */
+function SavedToPhoneStep({
+  a,
+  name,
+  projectName,
+  note,
+  message,
+}: {
+  a: LeadAction;
+  name: string;
+  projectName: string | null;
+  note: string;
+  message: string;
+}) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    try {
+      const r = await saveToPhone({
+        name,
+        mobile: a.lead.mobile,
+        project: projectName,
+        note,
+        leadUrl: `${window.location.origin}/leads/${a.lead.id}`,
+      });
+      if (r !== "cancelled") {
+        toast.success("Phone mein save karein", "Contact screen par “Save / Add” dabayein");
+        closeLeadAction();
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Sheet title="Save ho gaya 🎉" onClose={closeLeadAction} accent="#10B981">
+      <div className="flex flex-col items-center pt-2 text-center">
+        <CheckCircle2 className="h-14 w-14 animate-pop-in text-emerald-600" />
+        <p className="mt-2 text-base font-bold">CRM mein save ho gaya — sab ko live dikh raha hai</p>
+        <p className="text-sm text-muted-foreground">{message}</p>
+        <div className="mt-5 w-full rounded-2xl border bg-muted/40 p-3 text-left text-sm">
+          <p className="font-semibold">{projectName ? `${name} (${projectName})` : name}</p>
+          <p className="text-muted-foreground">{prettyMobile(a.lead.mobile)}</p>
+        </div>
+        <Button className="mt-4 h-12 w-full text-base" variant="success" loading={busy} onClick={save}>
+          <Smartphone className="h-5 w-5" /> Phone contacts mein bhi save karein
+        </Button>
+        <button type="button" onClick={closeLeadAction} className="mt-3 py-2 text-sm text-muted-foreground underline">
+          Nahi, bas itna hi
+        </button>
       </div>
     </Sheet>
   );

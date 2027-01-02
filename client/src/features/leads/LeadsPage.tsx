@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import {
+  BookUser,
+  Smartphone,
   Ban,
   CalendarClock,
   ChevronRight,
@@ -26,6 +28,7 @@ import { QuickAddLead } from "./QuickAddLead";
 import { CALLED_EVENT, startTrackedCall } from "./CallTracker";
 import { useRefreshLeads } from "./quick/LeadActionHost";
 import { agoHi, callTime, isGenericName, openLeadAction, prettyMobile, type QuickLead } from "./quick/leadActions";
+import { canPickContacts, pickPhoneContacts, saveToPhone } from "./quick/phoneContacts";
 import type { Lead } from "@/lib/types";
 
 export type Bucket = "fresh" | "called" | "interested" | "booked" | "not_interested" | "junk";
@@ -183,6 +186,8 @@ export default function LeadsPage() {
       ).data.data,
     getNextPageParam: (last) => (last.meta.page < last.meta.totalPages ? last.meta.page + 1 : undefined),
     placeholderData: keepPreviousData,
+    // Other people's changes show up without a reload.
+    refetchInterval: 60_000,
   });
 
   // A lead moves to "Call ho gayi" the moment the server marks it called.
@@ -208,6 +213,7 @@ export default function LeadsPage() {
           <Button variant="outline" size="icon" onClick={() => navigate("/leads/table")} aria-label="Table view" title="Table view: filter, export, import">
             <Table2 className="h-4 w-4" />
           </Button>
+          {can("leads", "create") && canPickContacts() && <ImportFromPhone />}
           {can("leads", "create") && (
             <Button onClick={() => setAddOpen(true)}>
               <Plus className="h-4 w-4" /> Lead
@@ -490,6 +496,7 @@ export function LeadCard({ lead, index = 0 }: { lead: InboxLead; index?: number 
                 👎 Mana kar diya
               </Button>
             </div>
+            <SaveToPhoneButton lead={lead} />
           </>
         )}
 
@@ -500,9 +507,12 @@ export function LeadCard({ lead, index = 0 }: { lead: InboxLead; index?: number 
         )}
 
         {lead.bucket === "booked" && (
-          <Button variant="outline" size="sm" className="mt-2 h-9 w-full" onClick={() => navigate(`/leads/${lead.id}`)}>
-            Booking details dekhein
-          </Button>
+          <>
+            <Button variant="outline" size="sm" className="mt-2 h-9 w-full" onClick={() => navigate(`/leads/${lead.id}`)}>
+              Booking details dekhein
+            </Button>
+            <SaveToPhoneButton lead={lead} />
+          </>
         )}
       </div>
     </div>
@@ -525,5 +535,70 @@ function ResultBtn({ tone, icon, label, onClick }: { tone: keyof typeof RESULT_T
       {icon}
       {label}
     </button>
+  );
+}
+
+/** Puts the lead in the phone's contacts (the phone shows its "New contact" screen). */
+export function SaveToPhoneButton({ lead, className }: { lead: Lead; className?: string }) {
+  const toast = useToast();
+  const onClick = async () => {
+    const r = await saveToPhone({
+      name: isGenericName(lead.name) ? `Lead ${lead.mobile.slice(-4)}` : lead.name,
+      mobile: lead.mobile,
+      project: lead.project?.name,
+      note: [lead.status?.name, lead.requirement].filter(Boolean).join(" · "),
+      leadUrl: `${window.location.origin}/leads/${lead.id}`,
+    });
+    if (r !== "cancelled") toast.success("Contact khul gaya", "Phone par “Save / Add” dabayein");
+  };
+  return (
+    <Button variant="outline" size="sm" className={cn("mt-2 h-9 w-full", className)} onClick={onClick}>
+      <Smartphone className="h-4 w-4" /> Phone mein save karein
+    </Button>
+  );
+}
+
+/** Android Chrome: choose contacts from the phone and add them as leads. */
+function ImportFromPhone() {
+  const toast = useToast();
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const refresh = useRefreshLeads();
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    let picked: Array<{ name: string; mobile: string }> = [];
+    try {
+      picked = await pickPhoneContacts();
+    } catch {
+      return; // closed the picker
+    }
+    if (!picked.length) return;
+    setBusy(true);
+    let added = 0;
+    let lastId = "";
+    const already: string[] = [];
+    for (const c of picked) {
+      try {
+        const res = await api.post<ApiResponse<Lead>>("/leads", {
+          name: c.name.length >= 2 ? c.name.slice(0, 120) : `Lead ${c.mobile.slice(-4)}`,
+          mobile: c.mobile,
+          assignedToId: user?.id,
+        });
+        added++;
+        lastId = res.data.data.id;
+      } catch {
+        already.push(c.name || c.mobile);
+      }
+    }
+    setBusy(false);
+    refresh();
+    if (added) toast.success(`${added} lead CRM mein add ho gayi`, already.length ? `${already.length} pehle se thi` : undefined);
+    else toast.error("Koi nayi lead nahi", "Yeh number pehle se CRM mein hain");
+    if (added === 1 && lastId) navigate(`/leads/${lastId}`);
+  };
+  return (
+    <Button variant="outline" size="icon" loading={busy} onClick={run} aria-label="Phone contact se lead" title="Phone contacts se lead add karein">
+      {!busy && <BookUser className="h-4 w-4" />}
+    </Button>
   );
 }

@@ -39,7 +39,7 @@ import {
 import { LeadForm, toPayload } from "./LeadForm";
 import { startTrackedCall } from "./CallTracker";
 import { openLeadAction } from "./quick/leadActions";
-import { toQuickLead } from "./LeadsPage";
+import { SaveToPhoneButton, toQuickLead } from "./LeadsPage";
 import { useUsersList } from "@/lib/lookups";
 import type { LeadDetail } from "@/lib/types";
 
@@ -315,6 +315,7 @@ export default function LeadDetailPage() {
                   🚫 Junk
                 </button>
               </div>
+              <SaveToPhoneButton lead={lead} className="bg-card" />
             </div>
           )}
 
